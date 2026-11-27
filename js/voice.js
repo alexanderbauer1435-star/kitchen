@@ -1,0 +1,264 @@
+"use strict";
+/* ============================================================
+   KIRA – Sprache: Erkennung, Aktivierungswort, Ausgabe
+   ============================================================ */
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let listening = false, busy = false, speaking = false;
+
+function updateMic() {
+  const b = $("micBtn");
+  b.className = "";
+  if (listening) { b.classList.add("listening"); b.textContent = "⏹"; }
+  else if (busy) { b.classList.add("busy"); b.textContent = "⏳"; }
+  else if (speaking) { b.classList.add("speaking"); b.textContent = "🔊"; }
+  else b.textContent = "🎤";
+  const rm = $("rMic"); if (rm) { rm.classList.toggle("listening", listening); rm.textContent = listening ? "⏹" : "🎤"; }
+}
+
+const STT_ERRORS = {
+  "not-allowed": "Mikrofon blockiert – in Chrome beim Schloss-Symbol neben der Adresse erlauben.",
+  "service-not-allowed": "Spracherkennung nicht erlaubt (die Seite muss über https laufen).",
+  "network": "Spracherkennung braucht Internet – Verbindung prüfen.",
+  "no-speech": "Nichts gehört – nochmal tippen und sprechen.",
+  "audio-capture": "Kein Mikrofon gefunden.",
+  "aborted": "Abgebrochen."
+};
+
+/* ---------------- Einmal zuhören (Mikrofon-Knopf) ---------------- */
+let rec = null;
+async function startListening() {
+  if (!SR) { setStatus("Spracherkennung nicht verfügbar – bitte Chrome verwenden oder tippen."); return; }
+  if (busy || listening) return;
+  stopSpeaking();
+  unlockAudio();
+  if (wakeRec) { wakePause(); await sleep(250); }
+  activity();
+  rec = new SR();
+  rec.lang = S.lang; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  let finalText = "", lastErr = null;
+  rec.onstart = () => { listening = true; updateMic(); setStatus("🎤 Ich höre zu …"); };
+  rec.onresult = e => {
+    let interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+    }
+    setPartial((finalText + " " + interim).trim());
+  };
+  rec.onerror = e => { lastErr = e.error; };
+  rec.onend = () => {
+    listening = false; rec = null; updateMic(); setPartial("");
+    const t = finalText.trim();
+    if (t) routeInput(t);
+    else setStatus(lastErr ? (STT_ERRORS[lastErr] || "Fehler: " + lastErr) : "Nichts verstanden – nochmal?");
+  };
+  try { rec.start(); listening = true; updateMic(); }
+  catch (e) { listening = false; updateMic(); setStatus("Mikrofon konnte nicht starten: " + e.message); }
+}
+function stopListening() { if (rec && listening) { try { rec.stop(); } catch (e) {} } }
+
+/* ---------------- Aktivierungswort („Hey Kira“) ---------------- */
+let wakeRec = null, wakeCapture = null, wakeErrors = 0, wakeBlockedUntil = 0, wakeFatal = false;
+
+function wakeVariants() {
+  const w = norm(S.wakeWord || "Kira");
+  const v = new Set([w]);
+  if (w === "kira") ["kyra", "kiera", "keira", "kirra", "kiara", "kiro", "kia"].forEach(x => v.add(x));
+  return v;
+}
+function norm(s) { return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ß ]/g, "").trim(); }
+
+function wakeAllowed() {
+  return S.wakeEnabled && SR && !wakeFatal && !listening && !busy && !speaking && !document.hidden &&
+         !$("settings").classList.contains("open") && Date.now() > wakeBlockedUntil;
+}
+function wakeStart() {
+  if (wakeRec || !wakeAllowed()) return;
+  const r = new SR();
+  r.lang = S.lang; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+  let err = null;
+  r.onresult = e => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const res = e.results[i], t = res[0].transcript;
+      if (res.isFinal) onWakeFinal(t); else onWakeInterim(t);
+    }
+  };
+  r.onerror = e => { err = e.error; };
+  r.onend = () => {
+    if (wakeRec === r) wakeRec = null;
+    if (err === "not-allowed" || err === "service-not-allowed") {
+      wakeFatal = true; setStatus(STT_ERRORS[err]); renderWake(); return;
+    }
+    if (err && err !== "no-speech" && err !== "aborted") { wakeErrors++; wakeBlockedUntil = Date.now() + Math.min(30000, 2000 * wakeErrors); }
+    else wakeErrors = 0;
+    renderWake();
+  };
+  try { r.start(); wakeRec = r; renderWake(); } catch (e) { wakeBlockedUntil = Date.now() + 3000; }
+}
+function wakePause() {
+  const r = wakeRec; wakeRec = null;
+  if (r) { r.onresult = null; try { r.abort(); } catch (e) {} }
+  if (wakeCapture) { clearTimeout(wakeCapture.timer); wakeCapture = null; }
+  renderWake();
+}
+function renderWake() {
+  const b = $("wakeBtn");
+  b.classList.toggle("on", !!S.wakeEnabled && !wakeFatal);
+  b.classList.toggle("hearing", !!wakeRec);
+  b.title = S.wakeEnabled ? (wakeFatal ? "Aktivierungswort: Mikrofon blockiert" : "Aktivierungswort aktiv – tippen zum Ausschalten") : "Aktivierungswort aus – tippen zum Einschalten";
+}
+setInterval(() => { if (!wakeRec) wakeStart(); }, 1000);
+document.addEventListener("visibilitychange", () => { if (document.hidden) wakePause(); });
+
+function onWakeInterim(t) {
+  if (wakeCapture) { setPartial((wakeCapture.parts.join(" ") + " " + t).trim()); return; }
+  const words = norm(t).split(/\s+/), v = wakeVariants();
+  if (words.some(w => v.has(w))) { setPartial("👂 …"); }
+}
+function onWakeFinal(t) {
+  if (wakeCapture) { wakeCapture.parts.push(t.trim()); armCapture(1300); setPartial(wakeCapture.parts.join(" ")); return; }
+
+  // Im Koch-Modus: kurze Befehle ohne Aktivierungswort
+  if (recipeIsOpen() && t.trim().split(/\s+/).length <= 5 && recipeCommand(t)) { activity(); return; }
+
+  const words = t.trim().split(/\s+/), v = wakeVariants();
+  const idx = words.findIndex(w => v.has(norm(w)));
+  if (idx < 0) return;
+  activity(); dashClose();
+  const rest = words.slice(idx + 1).join(" ").replace(/^[,.!?\s]+/, "");
+  wakeCapture = { parts: rest ? [rest] : [], timer: null };
+  if (rest && rest.split(/\s+/).length >= 2) { armCapture(1300); setPartial(rest); }
+  else { ackBeep(); setPartial("Ja? …"); setStatus("👂 Ich höre …"); armCapture(7000); }
+}
+function armCapture(ms) {
+  if (!wakeCapture) return;
+  clearTimeout(wakeCapture.timer);
+  wakeCapture.timer = setTimeout(() => {
+    const text = wakeCapture ? wakeCapture.parts.join(" ").trim() : "";
+    wakeCapture = null; setPartial("");
+    if (text) routeInput(text); else setStatus("Tippe auf das Mikrofon oder sag „" + (S.wakeWord || "Kira") + "“");
+  }, ms);
+}
+
+/* ---------------- Sprachausgabe ---------------- */
+let voices = [], currentAudio = null, speakToken = 0;
+function loadVoices() {
+  if (!("speechSynthesis" in window)) return;
+  voices = speechSynthesis.getVoices();
+  const sel = $("sVoice"); if (!sel) return;
+  sel.innerHTML = "";
+  const auto = el("option", null, "Automatisch (passend zur Sprache)"); auto.value = ""; sel.appendChild(auto);
+  const sorted = voices.slice().sort((a, b) => (b.lang.startsWith("de") - a.lang.startsWith("de")) || a.name.localeCompare(b.name));
+  for (const v of sorted) { const o = el("option", null, v.name + " (" + v.lang + ")"); o.value = v.voiceURI; sel.appendChild(o); }
+  sel.value = S.voice;
+}
+if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+
+function pickVoice() {
+  if (S.voice) { const v = voices.find(v => v.voiceURI === S.voice); if (v) return v; }
+  const want = S.lang.slice(0, 2);
+  return voices.find(v => v.lang.replace("_", "-") === S.lang) || voices.find(v => v.lang.startsWith(want)) || null;
+}
+function cleanForSpeech(t) {
+  return String(t).replace(/```[\s\S]*?```/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/[*_#`>~|]/g, "")
+    .replace(/^\s*[-•]\s+/gm, "")
+    .replace(/(\d)\s*°C/g, "$1 Grad").replace(/°/g, " Grad")
+    .replace(/\s+/g, " ").trim();
+}
+
+async function speak(text, force) {
+  if ((!S.tts && !force) || !text) return;
+  const clean = cleanForSpeech(text);
+  if (!clean) return;
+  stopSpeaking();
+  const my = ++speakToken;
+  wakePause();
+  speaking = true; updateMic();
+  try {
+    if (S.ttsProvider !== "device" && cloudReady()) {
+      try { await cloudSpeak(clean, my); }
+      catch (e) { if (my === speakToken) { setStatus("Cloud-Stimme nicht erreichbar (" + e.message + ") – nutze Tablet-Stimme."); await deviceSpeak(clean, my); } }
+    } else {
+      await deviceSpeak(clean, my);
+    }
+  } finally {
+    if (my === speakToken) { speaking = false; updateMic(); }
+  }
+}
+function deviceSpeak(text, my) {
+  return new Promise(resolve => {
+    if (!("speechSynthesis" in window)) return resolve();
+    const parts = (text.match(/[^.!?]+[.!?]*/g) || [text]).map(s => s.trim()).filter(Boolean);
+    if (!parts.length) return resolve();
+    const v = pickVoice();
+    let left = parts.length;
+    const done = () => { if (--left <= 0) resolve(); };
+    parts.forEach(p => {
+      const u = new SpeechSynthesisUtterance(p);
+      u.lang = v ? v.lang : S.lang;
+      if (v) u.voice = v;
+      u.rate = S.rate;
+      u.onend = u.onerror = done;
+      speechSynthesis.speak(u);
+    });
+    // Sicherheitsnetz, falls Android kein onend liefert
+    const guard = setInterval(() => {
+      if (my !== speakToken || (!speechSynthesis.speaking && !speechSynthesis.pending)) { clearInterval(guard); setTimeout(resolve, 300); }
+    }, 700);
+  });
+}
+function cloudReady() {
+  return (S.ttsProvider === "openai" && S.openaiKey) || (S.ttsProvider === "elevenlabs" && S.elevenKey && S.elevenVoice);
+}
+async function cloudSpeak(text, my) {
+  let url, opts;
+  if (S.ttsProvider === "openai") {
+    const model = S.openaiModel || "gpt-4o-mini-tts";
+    const body = { model, voice: S.openaiVoice || "coral", input: text.slice(0, 4000), response_format: "mp3" };
+    if (model.startsWith("gpt")) body.instructions = "Sprich warm, freundlich und natürlich, in ruhigem Tempo, wie eine hilfsbereite Mitbewohnerin in der Küche.";
+    url = "https://api.openai.com/v1/audio/speech";
+    opts = { method: "POST", headers: { "Authorization": "Bearer " + S.openaiKey, "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  } else {
+    url = "https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(S.elevenVoice) + "?output_format=mp3_44100_128";
+    opts = { method: "POST", headers: { "xi-api-key": S.elevenKey, "Content-Type": "application/json", "Accept": "audio/mpeg" },
+             body: JSON.stringify({ text: text.slice(0, 4000), model_id: S.elevenModel || "eleven_multilingual_v2" }) };
+  }
+  const r = await fetch(url, opts);
+  if (!r.ok) { let m = "HTTP " + r.status; try { const j = await r.json(); m = (j.error && (j.error.message || j.error)) || (j.detail && (j.detail.message || j.detail)) || m; } catch (e) {} throw new Error(typeof m === "string" ? m : "HTTP " + r.status); }
+  const blob = await r.blob();
+  if (my !== speakToken) return;
+  const src = URL.createObjectURL(blob);
+  const a = new Audio(src); currentAudio = a;
+  try {
+    await a.play();
+    await new Promise(res => { a.onended = res; a.onerror = res; a.onpause = res; });
+  } finally { URL.revokeObjectURL(src); if (currentAudio === a) currentAudio = null; }
+}
+function stopSpeaking() {
+  speakToken++;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if (currentAudio) { try { currentAudio.pause(); } catch (e) {} currentAudio = null; }
+  speaking = false; updateMic();
+}
+
+/* ---------------- Töne ---------------- */
+let actx = null, alarmIv = null;
+function unlockAudio() {
+  try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch (e) {}
+}
+function tone(freq, dur, vol) {
+  if (!actx) return;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = "sine"; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, actx.currentTime);
+  g.gain.exponentialRampToValueAtTime(vol || 0.4, actx.currentTime + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+  o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + dur + 0.05);
+}
+function ackBeep() { tone(660, 0.12, 0.25); setTimeout(() => tone(990, 0.15, 0.25), 120); }
+function startAlarm() { if (alarmIv) return; tone(880, 0.4, 0.5); alarmIv = setInterval(() => tone(880, 0.4, 0.5), 900); }
+function stopAlarm() { clearInterval(alarmIv); alarmIv = null; }

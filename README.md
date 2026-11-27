@@ -1,0 +1,70 @@
+# KIRA – Kitchen Intelligence for Recipes & Assistance
+
+Sprachassistentin mit Claude für ein Küchen-Tablet an der Wand (getestet für Samsung Galaxy Tab A9+ mit Chrome).
+Reine Web-App ohne Server: läuft über GitHub Pages, Schlüssel bleiben nur im Browser des Tablets.
+
+## Funktionen
+
+| | |
+|---|---|
+| 🎤 Sprechen | Großer Mikrofon-Knopf, Antworten werden vorgelesen |
+| 👂 „Hey Kira“ | Aktivierungswort ohne Knopfdruck (experimentell) |
+| 🌤️ Wetter | Wetterkarte direkt in der App (Open-Meteo, ohne Key) |
+| ⏲ Timer | Mehrere Küchen-Timer mit Alarmton und Ansage |
+| 🛒 Einkaufsliste | Per Sprache befüllen, teilen, QR-Code, Sync mit Todoist-App am Handy |
+| 👩‍🍳 Koch-Modus | Rezept Schritt für Schritt, „weiter/zurück“ per Stimme, Mengen skalieren, Timer je Schritt |
+| 📷 Kühlschrank-Foto | Foto schicken → Zutaten erkennen → Gerichte vorschlagen |
+| 🔎 Websuche | Aktuelle Infos mit Quellen (Claude Web Search) |
+| 👨‍👩‍👧 Profile | z. B. Familie und Kinder – eigenes Modell, eigene Anweisungen, eigenes Budget, Eltern-PIN |
+| 💰 Budget | Monatslimit, Warnung ab 80 %, danach Haiku 5.5 oder Stopp |
+| 🔊 Cloud-Stimme | Optional OpenAI oder ElevenLabs statt Tablet-Stimme |
+| 💡 Smart Home | Home Assistant: Licht, Steckdosen, Heizung, Rollos, Szenen |
+| 🖼️ Ruhemodus | Große Uhr, Wetter, Timer, Einkaufsliste, Google-Kalender, Familienfotos, Nachtdimmung |
+| 📊 Verbrauch | Tokens und Kosten je Antwort, Sitzung, Monat, Profil |
+
+## Einrichtung
+
+1. **GitHub Pages aktivieren:** Repository → *Settings → Pages* → Source „Deploy from a branch“, Branch `main`, Ordner `/ (root)` → *Save*.
+   - Mit kostenlosem GitHub-Konto funktioniert Pages nur bei **öffentlichen** Repositorys. Das ist unbedenklich: In den Dateien stehen keine Schlüssel.
+   - Mit GitHub Pro geht es auch privat.
+2. Nach ca. 1 Minute ist KIRA unter `https://alexanderbauer1435-star.github.io/kitchen/` erreichbar.
+3. Am Tablet in **Chrome** öffnen → Anthropic-API-Key eintragen → *Verbindung testen* → *Speichern*.
+4. Chrome-Menü ⋮ → **„Zum Startbildschirm hinzufügen“ / „App installieren“** → startet im Vollbild wie eine App.
+5. Mikrofon-Zugriff erlauben, wenn Chrome fragt.
+
+**Tipps für die Wandmontage:** Tablet dauerhaft am Strom; in Android unter *Einstellungen → Anzeige* das Bildschirm-Timeout hoch stellen (KIRA hält den Bildschirm zusätzlich wach); für echten Kiosk-Betrieb Android „App anheften“ nutzen.
+
+## Optionale Dienste
+
+- **Websuche:** einmalig in der Claude Console unter *Settings → Privacy* aktivieren. Kosten: $10 je 1.000 Suchen plus Tokens.
+- **Todoist (Einkaufsliste am Handy):** Token aus Todoist → *Einstellungen → Integrationen → Entwickler*. KIRA legt das Projekt „Einkauf“ an; Änderungen am Handy erscheinen spätestens nach 3 Minuten am Tablet.
+- **Home Assistant:** https-Adresse (z. B. Nabu Casa) + langlebiges Zugriffstoken. In Home Assistant bei *HTTP → CORS allowed origins* `https://alexanderbauer1435-star.github.io` eintragen. Schlösser, Alarmanlagen und Garagentore/Tore sind gesperrt.
+- **Cloud-Stimme:** OpenAI-Key (Modell `gpt-4o-mini-tts`) oder ElevenLabs-Key + Voice-ID. Kosten fallen beim Anbieter an und sind nicht in der Verbrauchsanzeige enthalten.
+- **Kalender im Ruhemodus:** Google Kalender → Einstellungen → Kalender → „Kalender integrieren“ → Einbettungs-Link.
+
+## Sicherheit
+
+- API-Keys liegen nur im `localStorage` dieses Browsers und gehen direkt an den jeweiligen Anbieter.
+- Alle Seiten unter `alexanderbauer1435-star.github.io` teilen sich denselben Browser-Speicher. Auf dem Küchen-Tablet daher keine fremden Seiten dieser Domain öffnen.
+- Für den Anthropic-Key am besten in der Console ein **Ausgabenlimit** setzen und einen eigenen Key nur fürs Tablet verwenden.
+
+## Aufbau
+
+```
+index.html            Oberfläche
+css/kira.css          Gestaltung
+js/store.js           Einstellungen, Profile, Preise, Verbrauch, Budget
+js/ui.js              Chat, Dialoge, PIN, QR-Code
+js/voice.js           Spracherkennung, Aktivierungswort, Sprachausgabe, Töne
+js/tools.js           Wetter, Timer, Links, Home Assistant
+js/recipe.js          Koch-Modus
+js/shopping.js        Einkaufsliste + Todoist
+js/dashboard.js       Ruhemodus, Fotos (IndexedDB)
+js/claude.js          Claude-API, Werkzeuge, Gesprächsablauf
+js/settings.js        Einstellungen, Profile-Editor
+js/main.js            Start
+sw.js, manifest       Installierbar als App
+vendor/qrcode.js      QR-Code-Generator (MIT, Kazuhiko Arase)
+```
+
+Modellpreise stehen in `js/store.js` (`MODELS`) und lassen sich dort anpassen.

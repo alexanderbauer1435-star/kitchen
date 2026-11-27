@@ -1,0 +1,129 @@
+"use strict";
+/* ============================================================
+   KIRA – Einstellungen, Profile, Verbrauch
+   ============================================================ */
+
+const API = "https://api.anthropic.com/v1";
+
+/* Preise in USD je 1 Mio. Tokens (Anthropic-Listenpreise, Stand Nov. 2026) */
+const MODELS = {
+  "claude-haiku-5-5":  { label: "Haiku 5.5 – schnell & günstig", short: "Haiku 5.5",  in: 0.10, out: 0.50 },
+  "claude-sonnet-5-5": { label: "Sonnet 5.5 – ausgewogen",       short: "Sonnet 5.5", in: 2.00, out: 10.00 },
+  "claude-opus-5-5":   { label: "Opus 5.5 – am klügsten",        short: "Opus 5.5",   in: 4.00, out: 20.00 },
+  "claude-fable-5-2":  { label: "Fable 5.2 – Spitzenklasse",     short: "Fable 5.2",  in: 8.00, out: 40.00 }
+};
+const CHEAP_MODEL = "claude-haiku-5-5";
+const WEB_SEARCH_COST = 0.01;   // USD je Suche ($10 je 1.000)
+const MAX_TURNS = 8;            // Gesprächsrunden, die als Kontext mitgehen
+
+const KID_PROMPT = "Du sprichst gerade mit Kindern. Verwende einfache, kurze Sätze und eine freundliche, ermutigende Art. " +
+  "Erkläre Dinge anschaulich mit Beispielen aus dem Alltag. Keine gruseligen, gewalttätigen oder für Kinder ungeeigneten Inhalte. " +
+  "Bei Fragen zu Gefahren (Herd, Messer, Strom, Medikamente) sag, dass sie einen Erwachsenen holen sollen. " +
+  "Sei geduldig, lobe Neugier und stelle gern eine kleine Gegenfrage, damit sie selbst nachdenken.";
+
+const DEFAULT_PROFILES = [
+  { id: "family", name: "Familie", emoji: "👨‍👩‍👧", model: CHEAP_MODEL, budget: 0, kid: false, web: true,  ha: true,  prompt: "" },
+  { id: "kids",   name: "Kinder",  emoji: "🧒",     model: CHEAP_MODEL, budget: 1, kid: true,  web: false, ha: false, prompt: KID_PROMPT }
+];
+
+const DEFAULTS = {
+  key: "", location: "Wien", country: "AT", lang: "de-AT",
+  tts: true, ttsProvider: "device", voice: "", rate: 1.0,
+  openaiKey: "", openaiModel: "gpt-4o-mini-tts", openaiVoice: "coral",
+  elevenKey: "", elevenVoice: "", elevenModel: "eleven_multilingual_v2",
+  convo: false, keepAwake: true, webSearch: true,
+  wakeEnabled: false, wakeWord: "Kira",
+  idleMinutes: 3, calendarUrl: "", photoSeconds: 30, nightDim: true, nightFrom: 22, nightTo: 6,
+  todoistToken: "", todoistProject: "Einkauf",
+  haUrl: "", haToken: "",
+  budget: 10, budgetAction: "downgrade",
+  pin: "",
+  profiles: DEFAULT_PROFILES, activeProfile: "family"
+};
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("kira_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("kira_" + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+const S = Object.assign({}, JSON.parse(JSON.stringify(DEFAULTS)), store.get("settings", {}));
+
+/* Übernahme aus Version 2 (Küchen-Assistent) */
+(function migrate() {
+  try {
+    if (!S.key) { const old = JSON.parse(localStorage.getItem("ka_key") || "null"); if (old) S.key = old; }
+    const oldLoc = JSON.parse(localStorage.getItem("ka_location") || "null");
+    if (oldLoc && !store.get("settings")) S.location = oldLoc;
+  } catch (e) {}
+})();
+
+function saveS() { store.set("settings", S); }
+
+function profile() {
+  return S.profiles.find(p => p.id === S.activeProfile) || S.profiles[0];
+}
+
+function allModels() { return Object.assign({}, MODELS, store.get("extraModels", {})); }
+function modelInfo(id) { return allModels()[id] || { label: id, short: id, in: null, out: null }; }
+
+/* ---------------- Verbrauch ---------------- */
+function monthKey() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
+
+let usage = store.get("usage", null) || { req: 0, in: 0, out: 0, searches: 0, cost: 0, month: monthKey(), monthCost: 0, byProfile: {} };
+let session = { tokens: 0, cost: 0 };
+
+function rollMonth() {
+  if (usage.month !== monthKey()) { usage.month = monthKey(); usage.monthCost = 0; usage.byProfile = {}; store.set("usage", usage); }
+}
+function costOf(model, inTok, outTok, searches) {
+  const p = modelInfo(model);
+  const tokens = p.in == null ? 0 : inTok * p.in / 1e6 + outTok * p.out / 1e6;
+  return tokens + (searches || 0) * WEB_SEARCH_COST;
+}
+function recordUsage(profileId, inTok, outTok, searches, cost) {
+  rollMonth();
+  usage.req++; usage.in += inTok; usage.out += outTok; usage.searches = (usage.searches || 0) + (searches || 0);
+  usage.cost += cost; usage.monthCost += cost;
+  usage.byProfile[profileId] = (usage.byProfile[profileId] || 0) + cost;
+  store.set("usage", usage);
+  session.tokens += inTok + outTok; session.cost += cost;
+}
+function resetUsage() {
+  usage = { req: 0, in: 0, out: 0, searches: 0, cost: 0, month: monthKey(), monthCost: 0, byProfile: {} };
+  session = { tokens: 0, cost: 0 };
+  store.set("usage", usage);
+}
+
+/* Budget-Entscheidung vor jeder Anfrage */
+const budgetWarned = store.get("budgetWarned", {});
+function budgetDecision() {
+  rollMonth();
+  const p = profile();
+  const pSpent = usage.byProfile[p.id] || 0;
+  const ratios = [];
+  if (p.budget > 0) ratios.push({ r: pSpent / p.budget, what: "Budget von „" + p.name + "“", lim: p.budget, spent: pSpent });
+  if (S.budget > 0) ratios.push({ r: usage.monthCost / S.budget, what: "Gesamtbudget", lim: S.budget, spent: usage.monthCost });
+  const worst = ratios.sort((a, b) => b.r - a.r)[0];
+  const d = { model: p.model, blocked: false, note: null, warn: null };
+  if (!worst) return d;
+  if (worst.r >= 1) {
+    if (p.kid || S.budgetAction === "block") {
+      d.blocked = true;
+      d.note = "Das " + worst.what + " für diesen Monat ($" + worst.lim.toFixed(2) + ") ist aufgebraucht.";
+    } else if (p.model !== CHEAP_MODEL) {
+      d.model = CHEAP_MODEL;
+      d.note = "Das " + worst.what + " ist erreicht – ich antworte bis Monatsende mit Haiku 5.5.";
+    }
+  } else if (worst.r >= 0.8) {
+    const k = monthKey() + ":" + p.id + ":" + worst.what;
+    if (!budgetWarned[k]) {
+      budgetWarned[k] = true; store.set("budgetWarned", budgetWarned);
+      d.warn = "Hinweis: " + Math.round(worst.r * 100) + " % vom " + worst.what + " verbraucht ($" + worst.spent.toFixed(2) + " von $" + worst.lim.toFixed(2) + ").";
+    }
+  }
+  return d;
+}
+
+/* Formatierung */
+function fmtNum(n) { return Math.round(n).toLocaleString("de-AT"); }
+function fmtUsd(n, d) { return "$" + n.toFixed(d == null ? (n < 0.1 ? 4 : 2) : d); }

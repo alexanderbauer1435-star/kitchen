@@ -1,0 +1,77 @@
+"use strict";
+/* ============================================================
+   KIRA – Oberflächen-Helfer
+   ============================================================ */
+
+const $ = id => document.getElementById(id);
+const chatInner = $("chatInner"), chatBox = $("chat");
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function add(type, text) { const d = el("div", "msg " + type, text); chatInner.appendChild(d); scrollDown(); return d; }
+function addEl(node) { chatInner.appendChild(node); scrollDown(); return node; }
+function scrollDown() { requestAnimationFrame(() => { chatBox.scrollTop = chatBox.scrollHeight; }); }
+function setStatus(t) { $("status").textContent = t; }
+function setPartial(t) { $("partial").textContent = t || ""; const r = $("rPartial"); if (r) r.textContent = t || ""; }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* Letzte Bedienung (für den Ruhemodus) */
+let lastActivity = Date.now();
+function activity() { lastActivity = Date.now(); }
+
+/* ---------------- Dialog ---------------- */
+let dlgResolve = null;
+function dialog(title, bodyNodes, buttons) {
+  return new Promise(resolve => {
+    if (dlgResolve) dlgResolve(null);
+    dlgResolve = resolve;
+    $("dlgTitle").textContent = title;
+    const body = $("dlgBody"); body.innerHTML = "";
+    (bodyNodes || []).forEach(n => body.appendChild(typeof n === "string" ? el("p", "note", n) : n));
+    const bar = $("dlgButtons"); bar.innerHTML = "";
+    buttons.forEach(b => {
+      const btn = el("button", "btn" + (b.primary ? " primary" : "") + (b.danger ? " danger" : ""), b.label);
+      btn.addEventListener("click", () => closeDialog(typeof b.value === "function" ? b.value() : b.value));
+      bar.appendChild(btn);
+    });
+    $("dialog").classList.add("open");
+    const inp = body.querySelector("input"); if (inp) setTimeout(() => inp.focus(), 50);
+  });
+}
+function closeDialog(v) { $("dialog").classList.remove("open"); const r = dlgResolve; dlgResolve = null; if (r) r(v); }
+$("dialog").addEventListener("click", e => { if (e.target.id === "dialog") closeDialog(null); });
+
+function confirmDialog(title, text, okLabel) {
+  return dialog(title, [text], [{ label: "Abbrechen", value: false }, { label: okLabel || "OK", value: true, primary: true }]);
+}
+function infoDialog(title, nodes) { return dialog(title, nodes, [{ label: "Schließen", value: true, primary: true }]); }
+
+/* PIN-Abfrage: true wenn kein PIN gesetzt oder richtig eingegeben */
+async function requirePin(reason) {
+  if (!S.pin) return true;
+  const inp = el("input", "pin-input"); inp.type = "password"; inp.inputMode = "numeric"; inp.maxLength = 8; inp.autocomplete = "off";
+  const wrap = el("div", "field"); wrap.appendChild(inp);
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") closeDialog(inp.value); });
+  const v = await dialog("🔒 Eltern-PIN", [reason || "Bitte PIN eingeben.", wrap], [{ label: "Abbrechen", value: null }, { label: "OK", value: () => inp.value, primary: true }]);
+  if (v == null) return false;
+  if (v === S.pin) return true;
+  await infoDialog("Falsche PIN", ["Die PIN war nicht richtig."]);
+  return false;
+}
+
+/* QR-Code (UTF-8) als SVG */
+function qrNode(text) {
+  const wrap = el("div");
+  try {
+    qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
+    const qr = qrcode(0, "M"); qr.addData(text); qr.make();
+    wrap.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  } catch (e) {
+    wrap.appendChild(el("p", "note", "Die Liste ist zu lang für einen QR-Code. Bitte „Teilen“ verwenden."));
+  }
+  return wrap;
+}
