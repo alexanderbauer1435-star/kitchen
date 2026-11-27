@@ -65,6 +65,7 @@ function renderRecipe() {
   const tb = $("rTimer");
   if (s.timer_minutes > 0) { tb.hidden = false; tb.textContent = "⏲ Timer " + fmtAmount(s.timer_minutes) + " Min. starten"; }
   else tb.hidden = true;
+  renderRecipeStar();
 }
 function sayStep() {
   if (!recipe) return Promise.resolve();

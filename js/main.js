@@ -44,11 +44,13 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 applyAll();
 renderShop();
 if (S.todoistToken) tdSync(false);
-if (location.protocol === "file:") add("system", "Hinweis: Als lokale Datei geöffnet – Mikrofon, Aktivierungswort und „Bildschirm an“ funktionieren nur über die https-Adresse (GitHub Pages).");
-if (!SR) add("system", "Spracherkennung wird in diesem Browser nicht unterstützt – bitte Chrome verwenden. Tippen geht trotzdem.");
-if (!S.key) { add("system", "Willkommen bei KIRA! Trag zuerst deinen Anthropic API-Key ein."); openSettings(); }
+if (location.protocol === "file:") addSystem( "Hinweis: Als lokale Datei geöffnet – Mikrofon, Aktivierungswort und „Bildschirm an“ funktionieren nur über die https-Adresse (GitHub Pages).");
+if (!SR) addSystem( "Spracherkennung wird in diesem Browser nicht unterstützt – bitte Chrome verwenden. Tippen geht trotzdem.");
+if (!S.key) { addSystem("Willkommen bei KIRA! Trag zuerst deinen Anthropic API-Key ein."); openSettings(); }
 else {
   const p = profile();
+  newGroup();
   add("system", "Hallo, ich bin KIRA. " + p.emoji + " Profil „" + p.name + "“ · " + modelInfo(p.model).short + ".");
-  add("system", "Probier z. B.: „Wie wird das Wetter morgen?“ · „Timer 8 Minuten für die Eier“ · „Setz Milch auf die Einkaufsliste“ · „Ich will Kaiserschmarrn machen“ · oder 📷 ein Foto vom Kühlschrank.");
+  add("system", "Probier z. B.: „Wie wird das Wetter morgen?“ · „Timer 8 Minuten für die Eier“ · „Setz Milch auf die Einkaufsliste“ · „Ich will Kaiserschmarrn machen“ · „Erinnere mich um 17 Uhr an den Elternabend“ · „Plan für Freitag Pizza ein“ · oder 📷 ein Foto vom Kühlschrank.");
 }
+setStatus(idleStatus());

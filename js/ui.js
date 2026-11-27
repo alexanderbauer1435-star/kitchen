@@ -12,8 +12,13 @@ function el(tag, cls, text) {
   if (text != null) e.textContent = text;
   return e;
 }
-function add(type, text) { const d = el("div", "msg " + type, text); chatInner.appendChild(d); scrollDown(); return d; }
-function addEl(node) { chatInner.appendChild(node); scrollDown(); return node; }
+/* Jede Frage + Antwort bildet eine Gruppe – die Großanzeige zeigt nur die letzte */
+let curGroup = null;
+function newGroup() { curGroup = el("div", "turn"); chatInner.appendChild(curGroup); return curGroup; }
+function group() { if (!curGroup || !curGroup.isConnected) newGroup(); return curGroup; }
+function add(type, text) { const d = el("div", "msg " + type, text); group().appendChild(d); scrollDown(); return d; }
+function addEl(node) { group().appendChild(node); scrollDown(); return node; }
+function addSystem(text) { newGroup(); return add("system", text); }
 function scrollDown() { requestAnimationFrame(() => { chatBox.scrollTop = chatBox.scrollHeight; }); }
 function setStatus(t) { $("status").textContent = t; }
 function setPartial(t) { $("partial").textContent = t || ""; const r = $("rPartial"); if (r) r.textContent = t || ""; }

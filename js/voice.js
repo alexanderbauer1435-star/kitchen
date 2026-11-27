@@ -170,24 +170,44 @@ function cleanForSpeech(t) {
     .replace(/\s+/g, " ").trim();
 }
 
-async function speak(text, force) {
-  if ((!S.tts && !force) || !text) return;
-  const clean = cleanForSpeech(text);
-  if (!clean) return;
+/* Sprech-Sitzung: Sätze nacheinander vorlesen, während die Antwort noch entsteht */
+let rateFactor = 1;
+function speechSession(force) {
   stopSpeaking();
   const my = ++speakToken;
-  wakePause();
-  speaking = true; updateMic();
-  try {
-    if (S.ttsProvider !== "device" && cloudReady()) {
-      try { await cloudSpeak(clean, my); }
-      catch (e) { if (my === speakToken) { setStatus("Cloud-Stimme nicht erreichbar (" + e.message + ") – nutze Tablet-Stimme."); await deviceSpeak(clean, my); } }
-    } else {
-      await deviceSpeak(clean, my);
-    }
-  } finally {
-    if (my === speakToken) { speaking = false; updateMic(); }
-  }
+  const on = (S.tts || force) && (("speechSynthesis" in window) || cloudReady());
+  const useCloud = S.ttsProvider !== "device" && cloudReady();
+  let chain = Promise.resolve(), any = false;
+  function begin() { if (!any) { any = true; wakePause(); speaking = true; updateMic(); } }
+  return {
+    push(text) {
+      if (!on || my !== speakToken) return;
+      const clean = cleanForSpeech(text); if (!clean) return;
+      begin();
+      if (useCloud) {
+        const audio = cloudFetch(clean).catch(e => ({ err: e }));     // sofort laden, der Reihe nach abspielen
+        chain = chain.then(async () => {
+          if (my !== speakToken) return;
+          const a = await audio;
+          if (a && a.err) { setStatus("Cloud-Stimme nicht erreichbar (" + a.err.message + ") – nutze Tablet-Stimme."); await deviceSpeak(clean, my); }
+          else await playBlob(a, my);
+        });
+      } else {
+        chain = chain.then(() => my === speakToken ? deviceSpeak(clean, my) : null);
+      }
+    },
+    async end() {
+      try { await chain; } catch (e) {}
+      if (my === speakToken && any) { speaking = false; updateMic(); }
+    },
+    get alive() { return my === speakToken; }
+  };
+}
+async function speak(text, force) {
+  if (!text) return;
+  const s = speechSession(force);
+  s.push(text);
+  await s.end();
 }
 function deviceSpeak(text, my) {
   return new Promise(resolve => {
@@ -195,31 +215,32 @@ function deviceSpeak(text, my) {
     const parts = (text.match(/[^.!?]+[.!?]*/g) || [text]).map(s => s.trim()).filter(Boolean);
     if (!parts.length) return resolve();
     const v = pickVoice();
-    let left = parts.length;
-    const done = () => { if (--left <= 0) resolve(); };
+    let left = parts.length, finished = false;
+    const done = () => { if (!finished && --left <= 0) { finished = true; resolve(); } };
     parts.forEach(p => {
       const u = new SpeechSynthesisUtterance(p);
       u.lang = v ? v.lang : S.lang;
       if (v) u.voice = v;
-      u.rate = S.rate;
+      u.rate = S.rate * rateFactor;
       u.onend = u.onerror = done;
       speechSynthesis.speak(u);
     });
     // Sicherheitsnetz, falls Android kein onend liefert
     const guard = setInterval(() => {
-      if (my !== speakToken || (!speechSynthesis.speaking && !speechSynthesis.pending)) { clearInterval(guard); setTimeout(resolve, 300); }
+      if (my !== speakToken || (!speechSynthesis.speaking && !speechSynthesis.pending)) { clearInterval(guard); setTimeout(() => { finished = true; resolve(); }, 300); }
     }, 700);
   });
 }
 function cloudReady() {
   return (S.ttsProvider === "openai" && S.openaiKey) || (S.ttsProvider === "elevenlabs" && S.elevenKey && S.elevenVoice);
 }
-async function cloudSpeak(text, my) {
+async function cloudFetch(text) {
   let url, opts;
   if (S.ttsProvider === "openai") {
     const model = S.openaiModel || "gpt-4o-mini-tts";
     const body = { model, voice: S.openaiVoice || "coral", input: text.slice(0, 4000), response_format: "mp3" };
     if (model.startsWith("gpt")) body.instructions = "Sprich warm, freundlich und natürlich, in ruhigem Tempo, wie eine hilfsbereite Mitbewohnerin in der Küche.";
+    if (rateFactor !== 1) body.speed = rateFactor;
     url = "https://api.openai.com/v1/audio/speech";
     opts = { method: "POST", headers: { "Authorization": "Bearer " + S.openaiKey, "Content-Type": "application/json" }, body: JSON.stringify(body) };
   } else {
@@ -229,20 +250,36 @@ async function cloudSpeak(text, my) {
   }
   const r = await fetch(url, opts);
   if (!r.ok) { let m = "HTTP " + r.status; try { const j = await r.json(); m = (j.error && (j.error.message || j.error)) || (j.detail && (j.detail.message || j.detail)) || m; } catch (e) {} throw new Error(typeof m === "string" ? m : "HTTP " + r.status); }
-  const blob = await r.blob();
-  if (my !== speakToken) return;
+  return r.blob();
+}
+async function playBlob(blob, my) {
+  if (my !== speakToken || !blob) return;
   const src = URL.createObjectURL(blob);
   const a = new Audio(src); currentAudio = a;
   try {
     await a.play();
     await new Promise(res => { a.onended = res; a.onerror = res; a.onpause = res; });
-  } finally { URL.revokeObjectURL(src); if (currentAudio === a) currentAudio = null; }
+  } catch (e) {} finally { URL.revokeObjectURL(src); if (currentAudio === a) currentAudio = null; }
 }
 function stopSpeaking() {
   speakToken++;
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   if (currentAudio) { try { currentAudio.pause(); } catch (e) {} currentAudio = null; }
   speaking = false; updateMic();
+}
+
+/* Text in fertige Sätze zerlegen (für Vorlesen während des Streamings) */
+const ABBR = /\b(z\. ?b|ca|bzw|usw|nr|dr|inkl|evtl|ggf|bspw|u\. ?a|d\. ?h|min|std|tl|el|st|mio|mrd)\.$/i;
+function takeSentences(buf, final) {
+  const out = []; const re = /[.!?…]+["“”»)]*\s+/g; let m, last = 0;
+  while ((m = re.exec(buf))) {
+    const end = m.index + m[0].length, cand = buf.slice(last, end).trim();
+    if (cand.length < 24 || ABBR.test(cand) || /\d\.$/.test(cand)) continue;
+    out.push(cand); last = end;
+  }
+  let rest = buf.slice(last);
+  if (final && rest.trim()) { out.push(rest.trim()); rest = ""; }
+  return { out, rest };
 }
 
 /* ---------------- Töne ---------------- */

@@ -61,14 +61,14 @@ function renderShop() {
   const open = shop.filter(i => !i.done).length;
   $("shopBadge").textContent = open ? String(open) : "";
   $("shopSync").hidden = !S.todoistToken;
-  renderDashShop();
+  renderDashShop(); renderSide();
 }
 function shopText() {
   const open = shop.filter(i => !i.done).map(i => "• " + i.text);
   return "🛒 Einkaufsliste\n" + (open.length ? open.join("\n") : "(leer)");
 }
 
-$("shopBtn").addEventListener("click", () => { $("shop").classList.add("open"); activity(); tdSync(); });
+$("shopBtn").addEventListener("click", () => openDrawer("shop"));
 document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => $(b.dataset.close).classList.remove("open")));
 $("shopAdd").addEventListener("click", () => { const i = $("shopInput"); if (i.value.trim()) shopAdd([i.value]); i.value = ""; i.focus(); });
 $("shopInput").addEventListener("keydown", e => { if (e.key === "Enter") $("shopAdd").click(); });

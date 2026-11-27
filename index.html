@@ -36,8 +36,13 @@
     <select id="quickModel" aria-label="Modell"></select>
     <span class="budget"><span>Monat</span> <b id="uMonth">$0.00</b><span class="bar"><i id="uBar"></i></span></span>
     <span>Sitzung <b id="uSession">0 Tokens · $0.0000</b></span>
+    <span class="spacer"></span>
+    <button class="chip small" id="viewBtn" title="Großanzeige oder ganzer Verlauf"></button>
   </div>
 
+  <div id="mainRow">
+  <div id="chatCol">
+  <div id="alerts"></div>
   <div id="timers"></div>
 
   <div id="chat"><div class="inner" id="chatInner"></div></div>
@@ -52,12 +57,25 @@
       <button class="side" id="stopBtn" title="Stopp">⏹</button>
       <button class="side" id="recipeBtn" title="Koch-Modus öffnen" disabled>👩‍🍳</button>
     </div>
+    <div id="quick"></div>
     <div class="input-row">
       <input type="text" id="textInput" placeholder="Oder hier tippen …" enterkeyhint="send" autocomplete="off">
       <button id="sendBtn">➤</button>
     </div>
     <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
   </footer>
+  </div>
+
+  <aside id="side">
+    <div id="sClock"></div>
+    <div id="sDate"></div>
+    <div id="sWeather" class="side-card" hidden></div>
+    <div id="sTimers"></div>
+    <div id="sReminders" class="side-card" hidden></div>
+    <div id="sPlan" class="side-card" hidden></div>
+    <div id="sShop" class="side-card" hidden></div>
+  </aside>
+  </div>
 </div>
 
 <!-- Profil-Menü -->
@@ -84,6 +102,28 @@
   <div id="shopSyncInfo" class="note"></div>
 </aside>
 
+<!-- Rezeptbuch -->
+<aside id="book" class="drawer">
+  <div class="drawer-head"><h2>📖 Rezeptbuch</h2><button class="iconbtn" data-close="book">✕</button></div>
+  <ul id="bookList" class="plain-list"></ul>
+  <div id="bookEmpty" class="note">Noch keine Lieblingsrezepte. Im Koch-Modus mit ⭐ speichern oder sag „Kira, speicher das Rezept“.</div>
+</aside>
+
+<!-- Wochenplan -->
+<aside id="plan" class="drawer">
+  <div class="drawer-head"><h2>🗓 Wochenplan</h2><button class="iconbtn" data-close="plan">✕</button></div>
+  <div id="planDays"></div>
+  <button class="btn primary" id="planToShop">🛒 Zutaten der Woche auf die Einkaufsliste</button>
+  <div class="note">Tipp: „Kira, plan für Mittwoch Spaghetti Bolognese ein“ oder „Mach uns einen Wochenplan, vegetarisch“.</div>
+</aside>
+
+<!-- Erinnerungen -->
+<aside id="remind" class="drawer">
+  <div class="drawer-head"><h2>🔔 Erinnerungen</h2><button class="iconbtn" data-close="remind">✕</button></div>
+  <ul id="remindList" class="plain-list"></ul>
+  <div id="remindEmpty" class="note">Keine Erinnerungen. Sag z. B. „Kira, erinnere mich um 17 Uhr an den Elternabend“.</div>
+</aside>
+
 <!-- Koch-Modus -->
 <section id="recipe" class="overlay">
   <div class="recipe-head">
@@ -93,6 +133,7 @@
       <span id="rServ"></span>
       <button class="btn" id="rMore">＋</button>
     </div>
+    <button class="iconbtn" id="rSave" title="Im Rezeptbuch speichern">☆</button>
     <button class="iconbtn" id="rMic" title="Frage stellen">🎤</button>
     <button class="iconbtn" id="rMin" title="Minimieren">▾</button>
     <button class="iconbtn" id="rClose" title="Koch-Modus beenden">✕</button>
@@ -131,11 +172,14 @@
     </div>
     <div class="dash-side">
       <div id="dTimers"></div>
+      <div id="dRem" class="dash-card" hidden></div>
+      <div id="dPlan" class="dash-card" hidden></div>
       <div id="dShop" class="dash-card"></div>
       <div id="dCal" class="dash-card cal" hidden><iframe id="dCalFrame" title="Kalender" loading="lazy"></iframe></div>
     </div>
   </div>
   <div class="dash-hint" id="dHint">Tippen zum Aufwecken</div>
+  <div class="dash-sleep" id="dSleep"></div>
   <div class="dash-night" id="dNight"></div>
 </section>
 
@@ -174,6 +218,16 @@
       <div class="toggle"><span>Bildschirm eingeschaltet lassen</span><input type="checkbox" id="sKeepAwake"></div>
       <div class="field"><label for="sPin">Eltern-PIN (optional, 4–8 Ziffern) – schützt Einstellungen und das Verlassen des Kinder-Profils</label>
         <input type="password" id="sPin" inputmode="numeric" maxlength="8" autocomplete="off"></div>
+    </details>
+
+    <details>
+      <summary>🖥️ Ansicht &amp; Bewegung</summary>
+      <div class="toggle"><span>Großanzeige: nur die letzte Antwort groß zeigen (vom Herd aus lesbar)</span><input type="checkbox" id="sBigView"></div>
+      <div class="toggle"><span>Querformat: Seitenleiste mit Uhr, Timern, Erinnerungen, Wochenplan und Einkaufsliste</span><input type="checkbox" id="sSplit"></div>
+      <div class="toggle"><span>Schnellbefehle ohne KI (Timer, Einkaufsliste, Wetter, Uhrzeit – sofort und gratis)</span><input type="checkbox" id="sLocal"></div>
+      <div class="toggle"><span>Bewegungsmelder über die Frontkamera (weckt das Display aus dem Schlafmodus)</span><input type="checkbox" id="sMotion"></div>
+      <div class="field"><label for="sSleep">Schlafmodus: Dashboard nach … Minuten abdunkeln (0 = nie)</label><input type="number" id="sSleep" min="0" max="600"></div>
+      <div class="note">Die Kamera läuft nur, solange das Dashboard angezeigt wird. Die Bilder werden ausschließlich auf dem Tablet verglichen (Helligkeitsänderung), nie gespeichert oder gesendet. Android zeigt währenddessen das Kamera-Symbol an.</div>
     </details>
 
     <details>
@@ -276,7 +330,7 @@
     </details>
 
     <div class="row"><button class="btn primary big" id="saveBtn">Speichern</button></div>
-    <div class="note center">KIRA · Kitchen Intelligence for Recipes &amp; Assistance · v3</div>
+    <div class="note center">KIRA · Kitchen Intelligence for Recipes &amp; Assistance · v4</div>
   </div>
 </div>
 
@@ -286,9 +340,13 @@
 <script src="js/voice.js"></script>
 <script src="js/tools.js"></script>
 <script src="js/recipe.js"></script>
+<script src="js/planner.js"></script>
+<script src="js/commands.js"></script>
+<script src="js/motion.js"></script>
 <script src="js/shopping.js"></script>
 <script src="js/dashboard.js"></script>
 <script src="js/claude.js"></script>
+<script src="js/quick.js"></script>
 <script src="js/settings.js"></script>
 <script src="js/main.js"></script>
 </body>

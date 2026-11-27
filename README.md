@@ -21,6 +21,16 @@ Reine Web-App ohne Server: läuft über GitHub Pages, Schlüssel bleiben nur im 
 | 💡 Smart Home | Home Assistant: Licht, Steckdosen, Heizung, Rollos, Szenen |
 | 🖼️ Ruhemodus | Große Uhr, Wetter, Timer, Einkaufsliste, Google-Kalender, Familienfotos, Nachtdimmung |
 | 📊 Verbrauch | Tokens und Kosten je Antwort, Sitzung, Monat, Profil |
+| 🔍 Großanzeige | Nur die letzte Antwort groß – vom Herd aus lesbar; „📜 Verlauf“ zeigt alles |
+| 🖥️ Querformat | Seitenleiste mit Uhr, Wetter, Timern, Erinnerungen, Wochenplan, Einkaufsliste |
+| ⚡ Schnellbefehle | Timer, Einkaufsliste, Wetter, Uhrzeit, Lieblingsrezept öffnen – ohne KI, sofort, $0 |
+| 🗣️ Sofort sprechen | Antworten werden gestreamt und Satz für Satz vorgelesen |
+| ♻ Prompt Caching | Grundanweisungen und Verlauf werden zwischengespeichert – deutlich günstiger |
+| 📖 Rezeptbuch | Lieblingsrezepte mit ⭐ speichern, per Stimme öffnen |
+| 🗓 Wochenplan | Essen planen, Zutaten der Woche mit einem Tipp auf die Einkaufsliste |
+| 🔔 Erinnerungen | „Erinnere mich um 17 Uhr an …“ mit Alarm und Ansage |
+| 🧒 Kinder-Extras | Hausaufgabenhilfe (auch per Foto), Quiz, Gute-Nacht-Geschichte |
+| 📷 Bewegungsmelder | Frontkamera weckt das Dashboard aus dem Schlafmodus (nur lokal ausgewertet) |
 
 ## Einrichtung
 
@@ -40,6 +50,7 @@ Reine Web-App ohne Server: läuft über GitHub Pages, Schlüssel bleiben nur im 
 - **Todoist (Einkaufsliste am Handy):** Token aus Todoist → *Einstellungen → Integrationen → Entwickler*. KIRA legt das Projekt „Einkauf“ an; Änderungen am Handy erscheinen spätestens nach 3 Minuten am Tablet.
 - **Home Assistant:** https-Adresse (z. B. Nabu Casa) + langlebiges Zugriffstoken. In Home Assistant bei *HTTP → CORS allowed origins* `https://alexanderbauer1435-star.github.io` eintragen. Schlösser, Alarmanlagen und Garagentore/Tore sind gesperrt.
 - **Cloud-Stimme:** OpenAI-Key (Modell `gpt-4o-mini-tts`) oder ElevenLabs-Key + Voice-ID. Kosten fallen beim Anbieter an und sind nicht in der Verbrauchsanzeige enthalten.
+  - ElevenLabs: Konto auf elevenlabs.io → Profil/Einstellungen → *API Keys* → Key erstellen (Berechtigung Text to Speech). Stimme unter *Voices* wählen → Voice-ID kopieren. Der Gratis-Plan enthält 10.000 Credits pro Monat (privat nutzbar, ca. 1 Credit je Zeichen), Starter ab etwa $5–6/Monat für 30.000.
 - **Kalender im Ruhemodus:** Google Kalender → Einstellungen → Kalender → „Kalender integrieren“ → Einbettungs-Link.
 
 ## Sicherheit
@@ -58,6 +69,10 @@ js/ui.js              Chat, Dialoge, PIN, QR-Code
 js/voice.js           Spracherkennung, Aktivierungswort, Sprachausgabe, Töne
 js/tools.js           Wetter, Timer, Links, Home Assistant
 js/recipe.js          Koch-Modus
+js/planner.js         Rezeptbuch, Wochenplan, Erinnerungen
+js/commands.js        Schnellbefehle ohne KI
+js/motion.js          Bewegungsmelder (Kamera, nur lokal)
+js/quick.js           Schnellwahl-Leiste, Kinder-Modi, Ansicht
 js/shopping.js        Einkaufsliste + Todoist
 js/dashboard.js       Ruhemodus, Fotos (IndexedDB)
 js/claude.js          Claude-API, Werkzeuge, Gesprächsablauf

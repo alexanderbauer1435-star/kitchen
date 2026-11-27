@@ -28,31 +28,37 @@ async function fetchWeather(place, days) {
 }
 function dayLabel(dt, i) { return i === 0 ? "Heute" : new Date(dt + "T12:00").toLocaleDateString("de-AT", { weekday: "short" }); }
 
-async function toolWeather(input) {
-  const days = Math.min(7, Math.max(1, parseInt(input.days, 10) || 3));
-  let w;
-  try { w = await fetchWeather(input.location, days); } catch (e) { return { fehler: e.message }; }
+function weatherCard(w) {
   const [emo, desc] = wmo(w.current.weather_code);
   const card = el("div", "card");
   const now = el("div", "w-now");
   now.append(el("div", "w-emoji", emo), el("div", "w-temp", Math.round(w.current.temperature_2m) + "°"),
     el("div", "w-desc", "📍 " + w.placeName + "\n" + desc + " · gefühlt " + Math.round(w.current.apparent_temperature) + "°\nWind " + Math.round(w.current.wind_speed_10m) + " km/h"));
   card.appendChild(now);
-  const grid = el("div", "w-days"), tage = [];
+  const grid = el("div", "w-days");
   w.daily.time.forEach((dt, i) => {
-    const [de, dd] = wmo(w.daily.weather_code[i]);
+    const [de] = wmo(w.daily.weather_code[i]);
     const rp = w.daily.precipitation_probability_max ? w.daily.precipitation_probability_max[i] : null;
     const cell = el("div", "w-day");
     cell.append(el("div", null, dayLabel(dt, i)), el("div", "e", de), el("div", "mx", Math.round(w.daily.temperature_2m_max[i]) + "°"),
       el("div", "mn", Math.round(w.daily.temperature_2m_min[i]) + "°"), el("div", "rp", rp != null ? "💧" + rp + "%" : ""));
     grid.appendChild(cell);
-    tage.push({ tag: dayLabel(dt, i), datum: dt, wetter: dd, max: w.daily.temperature_2m_max[i], min: w.daily.temperature_2m_min[i], regenwahrscheinlichkeit: rp });
   });
   card.appendChild(grid);
   const a = el("a", "big", "Im Browser öffnen"); a.target = "_blank"; a.rel = "noopener";
   a.href = "https://www.google.com/search?q=" + encodeURIComponent("Wetter " + w.shortName);
   card.appendChild(a);
-  addEl(card);
+  if (!w.shortName || norm(w.shortName) === norm(S.location)) { dashWeather = { at: Date.now(), data: w }; renderSide(); }
+  return card;
+}
+async function toolWeather(input) {
+  const days = Math.min(7, Math.max(1, parseInt(input.days, 10) || 3));
+  let w;
+  try { w = await fetchWeather(input.location, days); } catch (e) { return { fehler: e.message }; }
+  addEl(weatherCard(w));
+  const [, desc] = wmo(w.current.weather_code);
+  const tage = w.daily.time.map((dt, i) => ({ tag: dayLabel(dt, i), datum: dt, wetter: wmo(w.daily.weather_code[i])[1], max: w.daily.temperature_2m_max[i], min: w.daily.temperature_2m_min[i],
+    regenwahrscheinlichkeit: w.daily.precipitation_probability_max ? w.daily.precipitation_probability_max[i] : null }));
   return { ort: w.placeName, aktuell: { temperatur: w.current.temperature_2m, gefuehlt: w.current.apparent_temperature, wetter: desc, wind_kmh: w.current.wind_speed_10m, niederschlag_mm: w.current.precipitation }, tage };
 }
 
@@ -102,8 +108,8 @@ function toolTimer(input) {
 }
 function removeTimer(id) {
   const t = timers.get(id); if (t) t.el.remove(); timers.delete(id);
-  if (![...timers.values()].some(t => t.done)) stopAlarm();
   renderDashTimers();
+  if (!document.querySelector(".timer.ringing")) stopAlarm();
 }
 function tickTimers() {
   for (const [, t] of timers) {

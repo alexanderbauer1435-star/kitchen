@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   KIRA – Claude-API, Werkzeuge, Gesprächsablauf
+   KIRA – Claude-API (Streaming + Prompt Caching), Werkzeuge, Ablauf
    ============================================================ */
 
 function apiHeaders() {
@@ -21,11 +21,16 @@ const T_WEATHER = { name: "get_weather",
     location: { type: "string", description: "Ortsname, z. B. 'Wien'. Leer lassen für den Standardort." },
     days: { type: "integer", description: "Tage Vorhersage, 1–7, Standard 3." } } } };
 const T_TIMER = { name: "timer",
-  description: "Küchen-Timer mit Alarmton und Ansage: starten, beenden oder auflisten.",
+  description: "Küchen-Timer mit Alarmton und Ansage (für Koch- und Wartezeiten): starten, beenden oder auflisten.",
   input_schema: { type: "object", properties: {
     action: { type: "string", enum: ["start", "cancel", "list"], description: "Standard: start" },
     minutes: { type: "number", description: "Dauer in Minuten (z. B. 0.5 für 30 Sekunden). Für start erforderlich." },
     label: { type: "string", description: "Kurzer Name, z. B. 'Nudeln'. Bei cancel: welcher Timer (leer = alle)." } } } };
+const T_REMINDER = { name: "reminder",
+  description: "Erinnerung zu einem Zeitpunkt mit Alarmton und Ansage (Termine, Anrufe, Medikamente holen …). Für Kochzeiten stattdessen timer. add: text + datetime (lokal, YYYY-MM-DDTHH:MM) oder in_minutes; list; cancel: text.",
+  input_schema: { type: "object", properties: {
+    action: { type: "string", enum: ["add", "list", "cancel"] },
+    text: { type: "string" }, datetime: { type: "string" }, in_minutes: { type: "number" } }, required: ["action"] } };
 const T_WEBSITE = { name: "open_website",
   description: "Zeigt einen großen Link-Button zu einer Webseite (Rezeptseite, Nachrichten, Karte, Öffnungszeiten …). Ohne konkrete Seite eine Google-Suche verwenden: https://www.google.com/search?q=…",
   input_schema: { type: "object", properties: { url: { type: "string" }, title: { type: "string" } }, required: ["url", "title"] } };
@@ -44,6 +49,15 @@ const T_RECIPE = { name: "show_recipe",
       amount: { type: "number", description: "Menge als Zahl, leer bei 'nach Geschmack'" }, unit: { type: "string" }, name: { type: "string" } }, required: ["name"] } },
     steps: { type: "array", items: { type: "object", properties: { text: { type: "string" }, timer_minutes: { type: "number" } }, required: ["text"] } } },
     required: ["title", "servings", "ingredients", "steps"] } };
+const T_BOOK = { name: "recipe_book",
+  description: "Rezeptbuch mit Lieblingsrezepten der Familie: list, open (Titel), save_current (das gerade offene Rezept speichern), delete (Titel).",
+  input_schema: { type: "object", properties: { action: { type: "string", enum: ["list", "open", "save_current", "delete"] }, title: { type: "string" } }, required: ["action"] } };
+const T_PLAN = { name: "meal_plan",
+  description: "Wochenplan fürs Essen. set/remove mit entries [{date, dish}] – date als YYYY-MM-DD, 'heute', 'morgen' oder Wochentag; get = Plan der nächsten 7 Tage; clear = alles löschen (nur auf Wunsch). Zutaten für den Plan danach mit shopping_list add auf die Liste setzen, wenn gewünscht.",
+  input_schema: { type: "object", properties: {
+    action: { type: "string", enum: ["set", "remove", "get", "clear"] },
+    entries: { type: "array", items: { type: "object", properties: { date: { type: "string" }, dish: { type: "string" } }, required: ["date"] } } },
+    required: ["action"] } };
 const T_HA_FIND = { name: "smarthome_find",
   description: "Sucht Smart-Home-Geräte in Home Assistant (Lichter, Steckdosen, Heizung, Rollos, Szenen, Lautsprecher) und liefert entity_id und Zustand. Vor smarthome_control verwenden.",
   input_schema: { type: "object", properties: {
@@ -57,8 +71,9 @@ const T_HA_CTRL = { name: "smarthome_control",
     value: { type: "number", description: "Helligkeit/Lautstärke in % oder Temperatur in °C" } },
     required: ["entity_id", "action"] } };
 
+let webSearchDisabled = false;
 function buildTools(p) {
-  const t = [T_WEATHER, T_TIMER, T_WEBSITE, T_SHOP, T_RECIPE];
+  const t = [T_WEATHER, T_TIMER, T_REMINDER, T_WEBSITE, T_SHOP, T_RECIPE, T_BOOK, T_PLAN];
   if (p.ha && haReady()) t.push(T_HA_FIND, T_HA_CTRL);
   if (p.web && S.webSearch && !webSearchDisabled) {
     t.push({ type: "web_search_20250305", name: "web_search", max_uses: 3,
@@ -66,35 +81,39 @@ function buildTools(p) {
   }
   return t;
 }
-let webSearchDisabled = false;
-
 async function runTool(name, input) {
   switch (name) {
     case "get_weather": return toolWeather(input);
     case "timer": return toolTimer(input);
+    case "reminder": return toolReminder(input);
     case "open_website": return toolWebsite(input);
     case "shopping_list": return toolShopping(input);
     case "show_recipe": return toolRecipe(input);
+    case "recipe_book": return toolRecipeBook(input);
+    case "meal_plan": return toolMealPlan(input);
     case "smarthome_find": return toolHaFind(input);
     case "smarthome_control": return toolHaControl(input);
   }
   return { fehler: "Unbekanntes Werkzeug" };
 }
-const TOOL_STATUS = { get_weather: "Hole das Wetter …", timer: "Stelle den Timer …", open_website: "Bereite den Link vor …", shopping_list: "Aktualisiere die Einkaufsliste …",
-  show_recipe: "Öffne den Koch-Modus …", smarthome_find: "Suche Geräte …", smarthome_control: "Schalte …" };
+const TOOL_STATUS = { get_weather: "Hole das Wetter …", timer: "Stelle den Timer …", reminder: "Speichere die Erinnerung …", open_website: "Bereite den Link vor …",
+  shopping_list: "Aktualisiere die Einkaufsliste …", show_recipe: "Öffne den Koch-Modus …", recipe_book: "Schaue ins Rezeptbuch …", meal_plan: "Aktualisiere den Wochenplan …",
+  smarthome_find: "Suche Geräte …", smarthome_control: "Schalte …" };
 
+/* System-Prompt: bleibt innerhalb eines Tages gleich → wird zwischengespeichert (Prompt Caching).
+   Uhrzeit, Koch-Schritt usw. kommen pro Frage als Kontext in die Nachricht. */
 function systemPrompt(p) {
-  const now = new Date();
-  const date = now.toLocaleDateString("de-AT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  const time = now.toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" });
+  const date = new Date().toLocaleDateString("de-AT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const en = S.lang.startsWith("en");
-  let s = `Du bist KIRA (Kitchen Intelligence for Recipes & Assistance), die Sprachassistentin auf dem Küchen-Tablet einer Familie. Standardort: ${S.location}. Heute ist ${date}, ${time} Uhr. Aktives Profil: ${p.name}.
-Deine Antworten werden laut vorgelesen. Antworte ${en ? "auf Englisch" : "auf Deutsch"}, kurz (meist 1–3 Sätze) und natürlich gesprochen – ohne Markdown, Aufzählungszeichen, Tabellen oder Emojis.
+  let s = `Du bist KIRA (Kitchen Intelligence for Recipes & Assistance), die Sprachassistentin auf dem Küchen-Tablet einer Familie. Standardort: ${S.location}. Heute ist ${date} (ISO ${todayIso()}). Aktives Profil: ${p.name}.
+Deine Antworten werden laut vorgelesen, während du schreibst. Antworte ${en ? "auf Englisch" : "auf Deutsch"}, kurz (meist 1–3 Sätze) und natürlich gesprochen – ohne Markdown, Aufzählungszeichen, Tabellen oder Emojis. Schreib Zahlen so, dass sie gut vorlesbar sind.
+Jede Nutzernachricht beginnt mit einem <kontext>-Block (aktuelle Uhrzeit, Koch-Modus usw.). Nutze ihn, erwähne ihn aber nicht.
 Werkzeuge:
 - Wetter: immer get_weather, danach in 1–2 Sätzen zusammenfassen (die Karte zeigt Details).
-- Timer und Kochzeiten: timer.
-- Einkaufsliste: shopping_list, danach kurz bestätigen, was draufsteht.
-- Kochen/Backen/Rezepte: show_recipe mit vollständigem Rezept; danach nur kurz sagen, dass der Koch-Modus offen ist.
+- Koch- und Wartezeiten: timer. Termine und Erinnerungen zu einer Uhrzeit: reminder.
+- Einkaufsliste: shopping_list, danach kurz bestätigen.
+- Kochen/Backen/Rezepte: show_recipe mit vollständigem Rezept; danach nur kurz sagen, dass der Koch-Modus offen ist. Gespeicherte Lieblingsrezepte: recipe_book.
+- Essensplanung für die Woche: meal_plan.
 - Fotos von Kühlschrank oder Zutaten: erkannte Zutaten kurz nennen und 2–3 passende Gerichte vorschlagen; auf Wunsch show_recipe.
 - Etwas im Browser ansehen: open_website.`;
   if (p.ha && haReady()) s += "\n- Smart Home: erst smarthome_find, dann smarthome_control. Nur schalten, was ausdrücklich gewünscht ist.";
@@ -102,36 +121,110 @@ Werkzeuge:
   s += "\nWenn du etwas nicht sicher weißt, sag das ehrlich.";
   if (p.kid) s += "\n\n" + (p.prompt || KID_PROMPT);
   else if (p.prompt) s += "\n\nZusätzliche Anweisungen für dieses Profil: " + p.prompt;
-  s += recipeContext();
+  if (kidMode && KID_MODES[kidMode]) s += "\n\n" + KID_MODES[kidMode].prompt;
   return s;
+}
+function turnContext() {
+  const parts = ["Uhrzeit: " + new Date().toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" })];
+  if (recipe) { const st = recipe.steps[recipe.step]; parts.push("Koch-Modus offen: „" + recipe.title + "“, " + recipe.servings + " Portionen, Schritt " + (recipe.step + 1) + "/" + recipe.steps.length + ": " + st.text); }
+  const running = [...timers.values()].filter(t => !t.done);
+  if (running.length) parts.push("Laufende Timer: " + running.map(t => t.label + " (noch " + spokenTime(Math.ceil((t.end - Date.now()) / 1000)) + ")").join(", "));
+  if (plan[todayIso()]) parts.push("Heute geplant: " + plan[todayIso()]);
+  return "<kontext>" + parts.join(" · ") + "</kontext>";
+}
+
+/* Letzten Block als Cache-Punkt markieren (Kopie, Verlauf bleibt unverändert) */
+function withCachePoint(msgs) {
+  const out = msgs.slice(), last = out[out.length - 1];
+  const content = typeof last.content === "string" ? [{ type: "text", text: last.content }] : last.content.map(b => Object.assign({}, b));
+  content[content.length - 1] = Object.assign({}, content[content.length - 1], { cache_control: { type: "ephemeral" } });
+  out[out.length - 1] = { role: last.role, content };
+  return out;
+}
+
+/* ---------------- Streaming-Aufruf ---------------- */
+async function streamClaude(model, p, messages, h) {
+  const body = {
+    model, max_tokens: 2048, stream: true,
+    system: [{ type: "text", text: systemPrompt(p), cache_control: { type: "ephemeral" } }],
+    tools: buildTools(p),
+    messages: withCachePoint(messages)
+  };
+  const r = await fetch(API + "/messages", { method: "POST", headers: apiHeaders(), body: JSON.stringify(body) });
+  if (!r.ok) throw await apiError(r);
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  const blocks = [], json = {}, msg = { usage: {}, stop_reason: null };
+  let buf = "";
+  const handle = ev => {
+    switch (ev.type) {
+      case "message_start": Object.assign(msg.usage, (ev.message && ev.message.usage) || {}); break;
+      case "content_block_start": {
+        const b = JSON.parse(JSON.stringify(ev.content_block));
+        if (b.type === "text") { b.text = b.text || ""; delete b.citations; }
+        blocks[ev.index] = b; json[ev.index] = "";
+        break;
+      }
+      case "content_block_delta": {
+        const b = blocks[ev.index], d = ev.delta; if (!b) break;
+        if (d.type === "text_delta") { b.text += d.text; h.onText && h.onText(d.text); }
+        else if (d.type === "input_json_delta") json[ev.index] += d.partial_json;
+        else if (d.type === "citations_delta") (b.citations = b.citations || []).push(d.citation);
+        break;
+      }
+      case "content_block_stop": {
+        const b = blocks[ev.index]; if (!b) break;
+        if (b.type === "tool_use" || b.type === "server_tool_use") { try { b.input = json[ev.index] ? JSON.parse(json[ev.index]) : (b.input || {}); } catch (e) { b.input = {}; } }
+        if (b.type === "text") h.onTextEnd && h.onTextEnd();
+        break;
+      }
+      case "message_delta":
+        if (ev.delta && ev.delta.stop_reason) msg.stop_reason = ev.delta.stop_reason;
+        if (ev.usage) for (const [k, v] of Object.entries(ev.usage)) if (v != null) msg.usage[k] = v;
+        break;
+      case "error": { const e = new Error((ev.error && ev.error.message) || "Verbindung zu Claude unterbrochen"); e.status = ev.error && ev.error.type === "overloaded_error" ? 529 : 0; throw e; }
+    }
+  };
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const raw = buf.slice(0, i); buf = buf.slice(i + 2);
+      const data = raw.split("\n").filter(l => l.startsWith("data:")).map(l => l.slice(5).trim()).join("");
+      if (data) handle(JSON.parse(data));
+    }
+  }
+  return { content: blocks.filter(Boolean), stop_reason: msg.stop_reason, usage: msg.usage };
 }
 
 /* ---------------- Gesprächsablauf ---------------- */
 let turns = [];   // je Runde eine Liste von Nachrichten
 
-async function callClaude(model, p, messages) {
-  const r = await fetch(API + "/messages", { method: "POST", headers: apiHeaders(),
-    body: JSON.stringify({ model, max_tokens: 2048, system: systemPrompt(p), tools: buildTools(p), messages }) });
-  if (!r.ok) throw await apiError(r);
-  return r.json();
+function idleStatus() {
+  return S.wakeEnabled ? "Sag „" + (S.wakeWord || "Kira") + "“ oder tippe auf das Mikrofon" : "Tippe auf das Mikrofon und sprich";
 }
 
-/* Eingabe verteilen: erst lokale Befehle (kostenlos), dann Claude */
-function routeInput(text) {
+/* Eingabe verteilen: Koch-Befehle und Schnellbefehle (gratis) zuerst, dann Claude */
+async function routeInput(text) {
   activity(); dashClose();
-  if (recipe && text.trim().split(/\s+/).length <= 6 && recipeCommand(text)) { add("user", text); return; }
+  if (recipe && text.trim().split(/\s+/).length <= 6 && recipeCommand(text)) { newGroup(); add("user", text); return; }
   const n = norm(text);
   if (/^(stopp?|stop|ruhe|sei still|halt|danke das wars|danke das ist alles)$/.test(n)) { stopSpeaking(); stopAlarm(); setStatus("Okay."); return; }
+  if (!busy) {
+    try { if (await tryLocalCommand(text)) return; } catch (e) { console.warn(e); }
+  }
   handleInput(text);
 }
 
 async function handleInput(text, image) {
   if (busy) return;
-  if (!S.key) { add("system", "Bitte zuerst den API-Key in den Einstellungen eintragen."); openSettings(); return; }
+  if (!S.key) { addSystem("Bitte zuerst den API-Key in den Einstellungen eintragen."); openSettings(); return; }
   stopListening(); stopSpeaking(); wakePause();
 
   const p = profile();
   const bd = budgetDecision();
+  newGroup();
   if (bd.warn) add("warn", "⚠️ " + bd.warn);
   if (bd.blocked) {
     add("user", text || "📷");
@@ -142,27 +235,39 @@ async function handleInput(text, image) {
   if (bd.note) add("warn", "ℹ️ " + bd.note);
 
   const u = add("user", text || "");
-  let content = text;
+  const content = [{ type: "text", text: turnContext() }];
   if (image) {
     const img = el("img"); img.src = image.preview; u.prepend(img);
-    content = [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: image.data } },
-               { type: "text", text: text || "Was kann ich mit diesen Zutaten kochen? Nenne kurz, was du erkennst, und schlag 2–3 Gerichte vor." }];
+    content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: image.data } });
   }
+  content.push({ type: "text", text: text || "Was kann ich mit diesen Zutaten kochen? Nenne kurz, was du erkennst, und schlag 2–3 Gerichte vor." });
 
   busy = true; updateMic(); setStatus("KIRA denkt nach …");
   const thinking = el("div", "msg thinking"); thinking.append(el("span", "dots", "Moment"));
   addEl(thinking);
   const turn = [{ role: "user", content }];
   turns.push(turn);
-  let tin = 0, tout = 0, searches = 0, spoken = [], cites = [];
+
+  rateFactor = kidMode === "story" ? 0.9 : 1;
+  const speech = speechSession();
+  const tally = { in: 0, out: 0, cr: 0, cw: 0, searches: 0 };
+  let spokenAny = false, cites = [], bubble = null, pending = "";
+  const say = list => list.forEach(s => { speech.push(s); spokenAny = true; });
+  const h = {
+    onText: d => {
+      if (!bubble) { thinking.remove(); bubble = add("assistant", ""); setStatus("🔊 KIRA antwortet …"); }
+      bubble.textContent += d; scrollDown();
+      pending += d; const r = takeSentences(pending, false); pending = r.rest; say(r.out);
+    },
+    onTextEnd: () => { const r = takeSentences(pending, true); pending = ""; say(r.out); }
+  };
   const model = bd.model;
 
   try {
     for (let step = 0; step < 8; step++) {
       let data;
-      try { data = await callClaude(model, p, turns.slice(-MAX_TURNS).flat()); }
+      try { data = await streamClaude(model, p, turns.slice(-MAX_TURNS).flat(), h); }
       catch (e) {
-        // Websuche in der Console nicht freigeschaltet → ohne Websuche wiederholen
         if (e.status === 400 && /web.?search/i.test(e.raw || "") && !webSearchDisabled) {
           webSearchDisabled = true;
           add("warn", "ℹ️ Websuche ist für deinen API-Key nicht freigeschaltet (Claude Console → Settings → Privacy). Ich antworte ohne.");
@@ -171,20 +276,20 @@ async function handleInput(text, image) {
         throw e;
       }
       const us = data.usage || {};
-      tin += (us.input_tokens || 0) + (us.cache_read_input_tokens || 0) + (us.cache_creation_input_tokens || 0);
-      tout += us.output_tokens || 0;
-      searches += (us.server_tool_use && us.server_tool_use.web_search_requests) || 0;
-      turn.push({ role: "assistant", content: data.content });
+      tally.in += us.input_tokens || 0; tally.out += us.output_tokens || 0;
+      tally.cr += us.cache_read_input_tokens || 0; tally.cw += us.cache_creation_input_tokens || 0;
+      tally.searches += (us.server_tool_use && us.server_tool_use.web_search_requests) || 0;
 
-      const txt = data.content.filter(b => b.type === "text").map(b => b.text).join("").trim();
-      data.content.forEach(b => (b.citations || []).forEach(c => { if (c.url && !cites.some(x => x.url === c.url)) cites.push({ url: c.url, title: c.title || c.url }); }));
-      if (txt) { thinking.remove(); add("assistant", txt); spoken.push(txt); }
+      const blocks = data.content.filter(b => !(b.type === "text" && !b.text));
+      turn.push({ role: "assistant", content: blocks.length ? blocks : [{ type: "text", text: "…" }] });
+      blocks.forEach(b => (b.citations || []).forEach(c => { if (c.url && !cites.some(x => x.url === c.url)) cites.push({ url: c.url, title: c.title || c.url }); }));
+      bubble = null;
 
       if (data.stop_reason === "pause_turn") { setStatus("🔎 Suche weiter …"); continue; }
       if (data.stop_reason !== "tool_use") break;
 
       const results = [];
-      for (const b of data.content.filter(b => b.type === "tool_use")) {
+      for (const b of blocks.filter(b => b.type === "tool_use")) {
         setStatus("⚙️ " + (TOOL_STATUS[b.name] || b.name));
         let out;
         try { out = await runTool(b.name, b.input || {}); } catch (e) { out = { fehler: e.message }; }
@@ -200,24 +305,28 @@ async function handleInput(text, image) {
       cites.slice(0, 4).forEach(c => { const a = el("a", null, "🔗 " + c.title); a.href = c.url; a.target = "_blank"; a.rel = "noopener"; box.appendChild(a); });
       addEl(box);
     }
-    const cost = costOf(model, tin, tout, searches);
-    recordUsage(p.id, tin, tout, searches, cost);
+    const cost = costOf(model, tally);
+    recordUsage(p.id, tally, cost);
     renderUsage();
-    addEl(el("div", "meta", modelInfo(model).short + " · ↑" + fmtNum(tin) + " ↓" + fmtNum(tout) + " Tokens" + (searches ? " · " + searches + " Suche" + (searches > 1 ? "n" : "") : "") + " · " + fmtUsd(cost, 5)));
+    const totalIn = tally.in + tally.cr + tally.cw;
+    addEl(el("div", "meta", modelInfo(model).short + " · ↑" + fmtNum(totalIn) + " ↓" + fmtNum(tally.out) + " Tokens" +
+      (tally.cr ? " · ♻ " + Math.round(tally.cr / Math.max(1, totalIn) * 100) + " % aus Cache" : "") +
+      (tally.searches ? " · " + tally.searches + " Suche" + (tally.searches > 1 ? "n" : "") : "") + " · " + fmtUsd(cost, 5)));
 
     if (turn[turn.length - 1].role !== "assistant") turns.pop(); else compactTurn(turn);
   } catch (e) {
     thinking.remove(); turns.pop();
-    add("error", "⚠️ " + (e.message === "Failed to fetch" ? "Keine Verbindung zu Anthropic – WLAN prüfen." : e.message));
+    add("error", "⚠️ " + (e.message === "Failed to fetch" || e.message === "network error" ? "Keine Verbindung zu Anthropic – WLAN prüfen." : e.message));
     if (e.status === 401) openSettings();
   }
 
   busy = false; updateMic();
-  if (spoken.length) { setStatus("🔊 KIRA spricht …"); await speak(spoken.join(" ")); }
+  await speech.end();
+  rateFactor = 1;
   if (recipe && recipe.speakFirst) { recipe.speakFirst = false; await sayStep(); }
-  setStatus(S.wakeEnabled ? "Sag „" + (S.wakeWord || "Kira") + "“ oder tippe auf das Mikrofon" : "Tippe auf das Mikrofon und sprich");
+  setStatus(idleStatus());
   activity();
-  if (S.convo && spoken.length && !listening && !recipeIsOpen()) setTimeout(startListening, 350);
+  if ((S.convo || kidMode === "quiz") && spokenAny && !listening && !recipeIsOpen()) setTimeout(startListening, 350);
 }
 
 /* Nach der Runde: Fotos und Suchergebnisse aus dem Verlauf entfernen (spart Tokens) */
@@ -243,7 +352,7 @@ $("photoInput").addEventListener("change", async e => {
     const blob = await resizeImage(f, 1280, 0.8);
     const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
     const text = $("textInput").value.trim(); $("textInput").value = "";
-    handleInput(text, { data, preview: URL.createObjectURL(blob) });
+    handleInput(text || (kidMode === "homework" ? "Hier ist meine Hausaufgabe. Hilf mir bitte beim ersten Schritt." : ""), { data, preview: URL.createObjectURL(blob) });
   } catch (err) { add("error", "⚠️ " + err.message); }
 });
 
@@ -267,7 +376,7 @@ function fillModelSelects() {
 }
 $("quickModel").addEventListener("change", e => {
   const p = profile(); p.model = e.target.value; saveS();
-  add("system", "Modell für „" + p.name + "“: " + modelInfo(p.model).label);
+  addSystem("Modell für „" + p.name + "“: " + modelInfo(p.model).label);
 });
 
 function renderUsage() {
@@ -282,7 +391,8 @@ function renderUsage() {
   bar.className = r >= 1 ? "over" : r >= 0.8 ? "warn" : "";
   const st = $("usageStats"); if (!st) return;
   st.innerHTML = "";
-  const rows = [["Anfragen gesamt", fmtNum(usage.req)], ["Input-Tokens", fmtNum(usage.in)], ["Output-Tokens", fmtNum(usage.out)], ["Websuchen", fmtNum(usage.searches || 0)],
+  const rows = [["Anfragen an Claude", fmtNum(usage.req)], ["Schnellbefehle ohne KI", fmtNum(usage.local || 0)],
+    ["Input-Tokens", fmtNum(usage.in)], ["  davon aus dem Cache", fmtNum(usage.cacheRead || 0)], ["Output-Tokens", fmtNum(usage.out)], ["Websuchen", fmtNum(usage.searches || 0)],
     ["Kosten gesamt", fmtUsd(usage.cost, 4)], ["Diesen Monat gesamt", fmtUsd(usage.monthCost, 4) + (S.budget > 0 ? " von $" + Number(S.budget).toFixed(2) : "")]];
   S.profiles.forEach(pr => rows.push(["  " + pr.emoji + " " + pr.name + " (Monat)", fmtUsd(usage.byProfile[pr.id] || 0, 4) + (pr.budget > 0 ? " von $" + Number(pr.budget).toFixed(2) : "")]));
   rows.forEach(([a, b]) => st.append(el("span", null, a), el("span", null, b)));

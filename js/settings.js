@@ -10,10 +10,11 @@ const FIELDS = {   // Eingabefeld-ID → Einstellung
   sElKey: "elevenKey", sElVoice: "elevenVoice", sElModel: "elevenModel",
   sWakeWord: "wakeWord", sIdle: "idleMinutes", sCal: "calendarUrl", sPhotoSec: "photoSeconds", sNightFrom: "nightFrom", sNightTo: "nightTo",
   sTdToken: "todoistToken", sTdProject: "todoistProject", sHaUrl: "haUrl", sHaToken: "haToken",
-  sBudget: "budget", sBudgetAction: "budgetAction"
+  sBudget: "budget", sBudgetAction: "budgetAction", sSleep: "sleepMinutes"
 };
-const CHECKS = { sWeb: "webSearch", sConvo: "convo", sKeepAwake: "keepAwake", sTts: "tts", sWake: "wakeEnabled", sNight: "nightDim" };
-const NUMERIC = new Set(["rate", "idleMinutes", "photoSeconds", "nightFrom", "nightTo", "budget"]);
+const CHECKS = { sWeb: "webSearch", sConvo: "convo", sKeepAwake: "keepAwake", sTts: "tts", sWake: "wakeEnabled", sNight: "nightDim",
+  sBigView: "bigView", sSplit: "splitView", sLocal: "localCommands", sMotion: "motion" };
+const NUMERIC = new Set(["rate", "idleMinutes", "photoSeconds", "nightFrom", "nightTo", "budget", "sleepMinutes"]);
 let draftProfiles = null;
 
 async function openSettings() {
@@ -70,9 +71,9 @@ $("saveBtn").addEventListener("click", () => {
   if (tdChanged) { tdProjectId = null; tdSync(true); }
   applyAll();
   closeSettings();
-  if (!S.key) { add("system", "Ohne API-Key kann ich nicht antworten."); return; }
+  if (!S.key) { addSystem("Ohne API-Key kann ich nicht antworten."); return; }
   if (keyChanged) fetchModels().catch(() => {});
-  add("system", "Gespeichert ✓");
+  addSystem("Gespeichert ✓");
 });
 
 /* ---------------- Tests ---------------- */
@@ -136,7 +137,7 @@ $("resetUsageBtn").addEventListener("click", async () => {
   if (!(await confirmDialog("Zähler zurücksetzen?", "Alle Verbrauchszähler werden auf null gesetzt.", "Zurücksetzen"))) return;
   resetUsage(); renderUsage();
 });
-$("clearChatBtn").addEventListener("click", () => { turns = []; chatInner.innerHTML = ""; closeSettings(); add("system", "Neuer Chat."); });
+$("clearChatBtn").addEventListener("click", () => { turns = []; chatInner.innerHTML = ""; curGroup = null; closeSettings(); addSystem("Neuer Chat."); });
 
 /* ---------------- Profile-Editor ---------------- */
 function renderProfilesEditor() {
@@ -199,10 +200,10 @@ async function switchProfile(id) {
   if (id === S.activeProfile) return;
   if (profile().kid && !(await requirePin("Zum Verlassen des Kinder-Profils bitte die Eltern-PIN eingeben."))) return;
   S.activeProfile = id; saveS();
-  turns = [];
+  turns = []; kidMode = null;
   applyAll();
   const p = profile();
-  add("system", p.emoji + " Profil „" + p.name + "“ aktiv · " + modelInfo(p.model).short + (p.budget > 0 ? " · Budget $" + Number(p.budget).toFixed(2) + "/Monat" : ""));
+  addSystem(p.emoji + " Profil „" + p.name + "“ aktiv · " + modelInfo(p.model).short + (p.budget > 0 ? " · Budget $" + Number(p.budget).toFixed(2) + "/Monat" : ""));
 }
 
 /* ---------------- Schalter in der Kopfzeile ---------------- */
@@ -224,5 +225,5 @@ $("fsBtn").addEventListener("click", () => {
 });
 
 function applyAll() {
-  renderProfileBtn(); fillModelSelects(); renderUsage(); renderMute(); renderWake(); renderShop(); applyWakeLock();
+  renderProfileBtn(); fillModelSelects(); renderUsage(); renderMute(); renderWake(); renderShop(); renderQuick(); applyView(); applyWakeLock();
 }

@@ -5,13 +5,15 @@
 
 const API = "https://api.anthropic.com/v1";
 
-/* Preise in USD je 1 Mio. Tokens (Anthropic-Listenpreise, Stand Nov. 2026) */
+/* Preise in USD je 1 Mio. Tokens (Anthropic-Listenpreise, Stand Nov. 2026).
+   read = Cache-Lesen; Cache-Schreiben (5 Min.) kostet das 1,25-Fache des Input-Preises. */
 const MODELS = {
-  "claude-haiku-5-5":  { label: "Haiku 5.5 – schnell & günstig", short: "Haiku 5.5",  in: 0.10, out: 0.50 },
-  "claude-sonnet-5-5": { label: "Sonnet 5.5 – ausgewogen",       short: "Sonnet 5.5", in: 2.00, out: 10.00 },
-  "claude-opus-5-5":   { label: "Opus 5.5 – am klügsten",        short: "Opus 5.5",   in: 4.00, out: 20.00 },
-  "claude-fable-5-2":  { label: "Fable 5.2 – Spitzenklasse",     short: "Fable 5.2",  in: 8.00, out: 40.00 }
+  "claude-haiku-5-5":  { label: "Haiku 5.5 – schnell & günstig", short: "Haiku 5.5",  in: 0.10, out: 0.50,  read: 0.01 },
+  "claude-sonnet-5-5": { label: "Sonnet 5.5 – ausgewogen",       short: "Sonnet 5.5", in: 2.00, out: 10.00, read: 0.10 },
+  "claude-opus-5-5":   { label: "Opus 5.5 – am klügsten",        short: "Opus 5.5",   in: 4.00, out: 20.00, read: 0.20 },
+  "claude-fable-5-2":  { label: "Fable 5.2 – Spitzenklasse",     short: "Fable 5.2",  in: 8.00, out: 40.00, read: 0.80 }
 };
+const CACHE_WRITE_FACTOR = 1.25;
 const CHEAP_MODEL = "claude-haiku-5-5";
 const WEB_SEARCH_COST = 0.01;   // USD je Suche ($10 je 1.000)
 const MAX_TURNS = 8;            // Gesprächsrunden, die als Kontext mitgehen
@@ -38,6 +40,8 @@ const DEFAULTS = {
   haUrl: "", haToken: "",
   budget: 10, budgetAction: "downgrade",
   pin: "",
+  bigView: true, splitView: true, localCommands: true,
+  motion: false, sleepMinutes: 30,
   profiles: DEFAULT_PROFILES, activeProfile: "family"
 };
 
@@ -70,18 +74,25 @@ function modelInfo(id) { return allModels()[id] || { label: id, short: id, in: n
 function monthKey() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
 
 let usage = store.get("usage", null) || { req: 0, in: 0, out: 0, searches: 0, cost: 0, month: monthKey(), monthCost: 0, byProfile: {} };
+usage.cacheRead = usage.cacheRead || 0; usage.cacheWrite = usage.cacheWrite || 0; usage.local = usage.local || 0;
 let session = { tokens: 0, cost: 0 };
 
 function rollMonth() {
   if (usage.month !== monthKey()) { usage.month = monthKey(); usage.monthCost = 0; usage.byProfile = {}; store.set("usage", usage); }
 }
-function costOf(model, inTok, outTok, searches) {
+/* u = { in, out, cr (Cache gelesen), cw (Cache geschrieben), searches } */
+function costOf(model, u) {
   const p = modelInfo(model);
-  const tokens = p.in == null ? 0 : inTok * p.in / 1e6 + outTok * p.out / 1e6;
-  return tokens + (searches || 0) * WEB_SEARCH_COST;
+  const tokens = p.in == null ? 0 :
+    (u.in || 0) * p.in / 1e6 + (u.cw || 0) * p.in * CACHE_WRITE_FACTOR / 1e6 +
+    (u.cr || 0) * (p.read != null ? p.read : p.in * 0.1) / 1e6 + (u.out || 0) * p.out / 1e6;
+  return tokens + (u.searches || 0) * WEB_SEARCH_COST;
 }
-function recordUsage(profileId, inTok, outTok, searches, cost) {
+function recordLocal() { usage.local = (usage.local || 0) + 1; store.set("usage", usage); }
+function recordUsage(profileId, u, cost) {
   rollMonth();
+  const inTok = (u.in || 0) + (u.cr || 0) + (u.cw || 0), outTok = u.out || 0, searches = u.searches || 0;
+  usage.cacheRead += u.cr || 0; usage.cacheWrite += u.cw || 0;
   usage.req++; usage.in += inTok; usage.out += outTok; usage.searches = (usage.searches || 0) + (searches || 0);
   usage.cost += cost; usage.monthCost += cost;
   usage.byProfile[profileId] = (usage.byProfile[profileId] || 0) + cost;
@@ -89,7 +100,7 @@ function recordUsage(profileId, inTok, outTok, searches, cost) {
   session.tokens += inTok + outTok; session.cost += cost;
 }
 function resetUsage() {
-  usage = { req: 0, in: 0, out: 0, searches: 0, cost: 0, month: monthKey(), monthCost: 0, byProfile: {} };
+  usage = { req: 0, in: 0, out: 0, searches: 0, cost: 0, month: monthKey(), monthCost: 0, byProfile: {}, cacheRead: 0, cacheWrite: 0, local: 0 };
   session = { tokens: 0, cost: 0 };
   store.set("usage", usage);
 }
