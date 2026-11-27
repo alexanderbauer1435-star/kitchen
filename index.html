@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Küchen-Assistent</title>
+<style>
+:root{
+  --bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--line:#30363d;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--amber:#d29922;
+  --text:#e6edf3;--muted:#8b949e;--r:16px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden;
+  -webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit}
+#app{display:flex;flex-direction:column;height:100%;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+
+/* Header */
+header{display:flex;align-items:center;gap:12px;padding:12px 18px;background:var(--surface);border-bottom:1px solid var(--line);flex-shrink:0}
+header h1{font-size:1.15rem;font-weight:650;white-space:nowrap}
+.spacer{flex:1}
+#clock{font-size:1.6rem;font-weight:750;color:var(--accent);font-variant-numeric:tabular-nums}
+.iconbtn{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;font-size:1.1rem;line-height:1}
+
+/* Usage bar */
+#usagebar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 18px;background:var(--bg);border-bottom:1px solid var(--line);font-size:.85rem;color:var(--muted);flex-shrink:0}
+#usagebar select{background:var(--surface2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:6px 8px;font-size:.85rem}
+#usagebar b{color:var(--text);font-weight:600}
+
+/* Timers */
+#timers{display:flex;gap:10px;flex-wrap:wrap;padding:0 18px;flex-shrink:0}
+#timers:not(:empty){padding:10px 18px}
+.timer{display:flex;align-items:center;gap:12px;background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.timer .tl{color:var(--muted);font-size:.9rem}
+.timer .tt{font-size:1.5rem;font-weight:750;font-variant-numeric:tabular-nums}
+.timer button{background:none;border:none;font-size:1.2rem;cursor:pointer;color:var(--muted);padding:4px}
+.timer.ringing{background:var(--red);border-color:var(--red);animation:blink 1s infinite}
+.timer.ringing .tl{color:#fff}
+@keyframes blink{50%{opacity:.6}}
+
+/* Chat */
+#chat{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
+.inner{width:100%;max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:85%;padding:14px 18px;border-radius:18px;font-size:1.05rem;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.msg.user{align-self:flex-end;background:var(--accent);color:#04111f;border-bottom-right-radius:4px}
+.msg.assistant{align-self:flex-start;background:var(--surface2);border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg.system{align-self:center;background:none;color:var(--muted);font-size:.85rem;text-align:center;padding:2px}
+.msg.error{align-self:flex-start;background:#3a1618;border:1px solid var(--red);color:#ffd7d5}
+.msg.thinking{align-self:flex-start;background:var(--surface2);border:1px solid var(--line);color:var(--muted);font-style:italic}
+.meta{align-self:flex-start;font-size:.75rem;color:var(--muted);margin-top:-6px;padding-left:6px}
+
+/* Cards */
+.card{align-self:flex-start;width:min(560px,100%);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px}
+.w-now{display:flex;align-items:center;gap:16px}
+.w-emoji{font-size:3.2rem}
+.w-temp{font-size:2.6rem;font-weight:750}
+.w-desc{color:var(--muted);font-size:.95rem;line-height:1.4}
+.w-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:8px;margin-top:14px}
+.w-day{background:var(--surface2);border-radius:12px;padding:8px 4px;text-align:center;font-size:.85rem}
+.w-day .e{font-size:1.6rem;margin:2px 0}
+.w-day .mx{font-weight:700}
+.w-day .mn,.w-day .rp{color:var(--muted)}
+.card a.big{display:inline-block;margin-top:12px;background:var(--accent);color:#04111f;font-weight:700;padding:12px 18px;border-radius:12px;text-decoration:none}
+.card .host{color:var(--muted);font-size:.85rem;margin-top:4px;word-break:break-all}
+.card h3{font-size:1.05rem}
+
+/* Footer */
+footer{padding:14px 18px 18px;background:var(--surface);border-top:1px solid var(--line);flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:10px}
+#partial{min-height:24px;font-size:1rem;color:var(--accent);font-style:italic;text-align:center;max-width:900px}
+#status{font-size:.9rem;color:var(--muted);min-height:20px;text-align:center}
+.controls{display:flex;align-items:center;gap:22px}
+#micBtn{width:120px;height:120px;border-radius:50%;border:none;cursor:pointer;font-size:3rem;
+  background:linear-gradient(135deg,#1f6feb,var(--accent));box-shadow:0 4px 28px rgba(88,166,255,.45);
+  display:flex;align-items:center;justify-content:center;transition:transform .15s;user-select:none;touch-action:manipulation}
+#micBtn:active{transform:scale(.93)}
+#micBtn.listening{background:linear-gradient(135deg,#da3633,var(--red));animation:pulse 1.2s infinite}
+#micBtn.busy{background:linear-gradient(135deg,#2ea043,var(--green))}
+#micBtn.speaking{background:linear-gradient(135deg,#9e6a03,var(--amber))}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(248,81,73,.55)}50%{box-shadow:0 0 0 22px rgba(248,81,73,0)}}
+.side{width:60px;height:60px;border-radius:50%;font-size:1.5rem;background:var(--surface2);border:1px solid var(--line);cursor:pointer}
+.input-row{display:flex;gap:10px;width:100%;max-width:900px}
+#textInput{flex:1;padding:13px 18px;background:var(--surface2);border:1px solid var(--line);border-radius:26px;color:var(--text);font-size:1rem;outline:none}
+#textInput:focus{border-color:var(--accent)}
+#sendBtn{padding:0 22px;background:var(--accent);border:none;border-radius:26px;color:#04111f;font-weight:800;cursor:pointer;font-size:1.1rem}
+
+/* Settings */
+#settings{position:fixed;inset:0;background:rgba(1,4,9,.75);display:none;align-items:flex-start;justify-content:center;overflow-y:auto;z-index:10;padding:24px 14px}
+#settings.open{display:flex}
+.panel{width:min(620px,100%);background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:22px;display:flex;flex-direction:column;gap:16px}
+.panel h2{font-size:1.3rem}
+.panel h4{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-top:6px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:.9rem;color:var(--muted)}
+.field input,.field select{padding:12px 14px;background:var(--surface2);border:1px solid var(--line);border-radius:12px;color:var(--text);font-size:1rem;outline:none}
+.field input:focus,.field select:focus{border-color:var(--accent)}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1;min-width:140px}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:.95rem}
+.toggle input{width:24px;height:24px;accent-color:var(--accent)}
+.btn{padding:13px 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);cursor:pointer;font-weight:600}
+.btn.primary{background:var(--accent);color:#04111f;border-color:var(--accent)}
+.btn.danger{color:var(--red)}
+.note{font-size:.82rem;color:var(--muted);line-height:1.5}
+#testResult{font-size:.9rem}
+.stat{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:.92rem}
+.stat span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🏠 Küchen-Assistent</h1>
+    <div class="spacer"></div>
+    <span id="clock"></span>
+    <button class="iconbtn" id="fsBtn" title="Vollbild">⛶</button>
+    <button class="iconbtn" id="settingsBtn" title="Einstellungen">⚙️</button>
+  </header>
+
+  <div id="usagebar">
+    <select id="quickModel" aria-label="Modell"></select>
+    <span>Sitzung: <b id="uSession">0 Tokens · $0.0000</b></span>
+    <span>Gesamt: <b id="uTotal">$0.00</b></span>
+  </div>
+
+  <div id="timers"></div>
+
+  <div id="chat"><div class="inner" id="chatInner"></div></div>
+
+  <footer>
+    <div id="partial"></div>
+    <div id="status">Tippe auf das Mikrofon und sprich</div>
+    <div class="controls">
+      <button class="side" id="muteBtn" title="Vorlesen an/aus">🔊</button>
+      <button id="micBtn" aria-label="Sprechen">🎤</button>
+      <button class="side" id="stopBtn" title="Stopp">⏹</button>
+    </div>
+    <div class="input-row">
+      <input type="text" id="textInput" placeholder="Oder hier tippen …" enterkeyhint="send">
+      <button id="sendBtn">➤</button>
+    </div>
+  </footer>
+</div>
+
+<div id="settings">
+  <div class="panel">
+    <h2>⚙️ Einstellungen</h2>
+
+    <h4>Zugang</h4>
+    <div class="field">
+      <label for="sKey">Anthropic API-Key</label>
+      <input type="password" id="sKey" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="row">
+      <button class="btn" id="testBtn">Verbindung testen</button>
+    </div>
+    <div id="testResult" class="note"></div>
+    <div class="note">Der Key wird nur in diesem Browser auf diesem Gerät gespeichert und direkt an api.anthropic.com geschickt.</div>
+
+    <h4>Modell</h4>
+    <div class="field">
+      <label for="sModel">Claude-Modell</label>
+      <select id="sModel"></select>
+    </div>
+    <div class="note" id="priceNote"></div>
+
+    <h4>Ort &amp; Sprache</h4>
+    <div class="row">
+      <div class="field"><label for="sLoc">Standard-Ort fürs Wetter</label><input id="sLoc" placeholder="Wien"></div>
+      <div class="field"><label for="sLang">Spracherkennung</label>
+        <select id="sLang"><option value="de-AT">Deutsch (Österreich)</option><option value="de-DE">Deutsch (Deutschland)</option><option value="de-CH">Deutsch (Schweiz)</option><option value="en-US">English (US)</option></select>
+      </div>
+    </div>
+
+    <h4>Stimme</h4>
+    <div class="field"><label for="sVoice">Stimme fürs Vorlesen</label><select id="sVoice"></select></div>
+    <div class="field"><label for="sRate">Sprechtempo: <span id="rateVal">1.0</span></label><input type="range" id="sRate" min="0.7" max="1.5" step="0.05"></div>
+    <div class="toggle"><span>Antworten laut vorlesen</span><input type="checkbox" id="sTts"></div>
+    <div class="toggle"><span>Gesprächsmodus: nach der Antwort automatisch weiter zuhören</span><input type="checkbox" id="sConvo"></div>
+    <div class="toggle"><span>Bildschirm eingeschaltet lassen</span><input type="checkbox" id="sWake"></div>
+
+    <h4>Verbrauch</h4>
+    <div class="stat">
+      <span>Anfragen gesamt</span><span id="stReq">0</span>
+      <span>Input-Tokens</span><span id="stIn">0</span>
+      <span>Output-Tokens</span><span id="stOut">0</span>
+      <span>Kosten gesamt (geschätzt)</span><span id="stCost">$0.00</span>
+      <span>davon diesen Monat</span><span id="stMonth">$0.00</span>
+    </div>
+    <div class="note">Schätzung nach Anthropic-Listenpreisen in USD. Maßgeblich ist die Abrechnung in der Claude Console.</div>
+
+    <div class="row">
+      <button class="btn danger" id="resetUsageBtn">Zähler zurücksetzen</button>
+      <button class="btn danger" id="clearChatBtn">Chat leeren</button>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="saveBtn">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ================= Modelle & Preise (USD je 1 Mio. Tokens) ================= */
+const MODELS = {
+  "claude-haiku-5-5":  { label: "Haiku 5.5 – schnell & günstig", in: 0.10, out: 0.50 },
+  "claude-sonnet-5-5": { label: "Sonnet 5.5 – ausgewogen",       in: 2.00, out: 10.00 },
+  "claude-opus-5-5":   { label: "Opus 5.5 – am klügsten",        in: 4.00, out: 20.00 },
+  "claude-fable-5-2":  { label: "Fable 5.2 – Spitzenklasse",     in: 8.00, out: 40.00 }
+};
+const DEFAULT_MODEL = "claude-haiku-5-5";
+const MAX_TURNS = 8;           // so viele Gesprächsrunden gehen als Kontext mit
+const API = "https://api.anthropic.com/v1";
+
+/* ================= Speicher ================= */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("ka_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("ka_" + k, JSON.stringify(v)); } catch (e) {} }
+};
+const S = {
+  key: store.get("key", ""),
+  model: store.get("model", DEFAULT_MODEL),
+  location: store.get("location", "Wien"),
+  lang: store.get("lang", "de-AT"),
+  voice: store.get("voice", ""),
+  rate: store.get("rate", 1.0),
+  tts: store.get("tts", true),
+  convo: store.get("convo", false),
+  wake: store.get("wake", true)
+};
+let usage = store.get("usage", { req: 0, in: 0, out: 0, cost: 0, month: monthKey(), monthCost: 0 });
+let session = { tokens: 0, cost: 0 };
+let extraModels = store.get("extraModels", {});
+
+function saveSettings() { for (const k of Object.keys(S)) store.set(k, S[k]); }
+function monthKey() { const d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1); }
+
+/* ================= DOM ================= */
+const $ = id => document.getElementById(id);
+const chatInner = $("chatInner"), chatBox = $("chat");
+
+/* ================= Uhr ================= */
+function tickClock() { $("clock").textContent = new Date().toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" }); }
+setInterval(tickClock, 1000); tickClock();
+
+/* ================= Chat-Helfer ================= */
+function add(type, text) {
+  const d = document.createElement("div");
+  d.className = "msg " + type;
+  d.textContent = text;
+  chatInner.appendChild(d); scrollDown();
+  return d;
+}
+function addEl(el) { chatInner.appendChild(el); scrollDown(); return el; }
+function scrollDown() { requestAnimationFrame(() => { chatBox.scrollTop = chatBox.scrollHeight; }); }
+function setStatus(t) { $("status").textContent = t; }
+
+/* ================= Modelle-Auswahl ================= */
+function allModels() { return Object.assign({}, MODELS, extraModels); }
+function fillModelSelects() {
+  const m = allModels();
+  for (const sel of [$("quickModel"), $("sModel")]) {
+    sel.innerHTML = "";
+    for (const [id, info] of Object.entries(m)) {
+      const o = document.createElement("option");
+      o.value = id;
+      o.textContent = sel.id === "quickModel" ? info.label.split(" –")[0] : info.label;
+      sel.appendChild(o);
+    }
+    if (!m[S.model]) S.model = DEFAULT_MODEL;
+    sel.value = S.model;
+  }
+  updatePriceNote();
+}
+function updatePriceNote() {
+  const info = allModels()[$("sModel").value];
+  $("priceNote").textContent = info && info.in != null
+    ? `Preis: $${info.in} Input / $${info.out} Output je 1 Mio. Tokens. Eine typische Küchenfrage braucht ca. 1.500 Input- und 100 Output-Tokens ≈ $${(1500 * info.in / 1e6 + 100 * info.out / 1e6).toFixed(4)}.`
+    : "Für dieses Modell ist kein Preis hinterlegt – es werden nur Tokens gezählt.";
+}
+$("quickModel").addEventListener("change", e => { S.model = e.target.value; store.set("model", S.model); $("sModel").value = S.model; updatePriceNote(); add("system", "Modell: " + allModels()[S.model].label); });
+$("sModel").addEventListener("change", updatePriceNote);
+
+async function fetchModels() {
+  const r = await fetch(API + "/models?limit=100", { headers: apiHeaders() });
+  if (!r.ok) throw await apiError(r);
+  const j = await r.json();
+  const found = {};
+  for (const m of (j.data || [])) {
+    if (!MODELS[m.id]) found[m.id] = { label: (m.display_name || m.id) + " – ohne Preisangabe", in: null, out: null };
+  }
+  extraModels = found; store.set("extraModels", found);
+  fillModelSelects();
+  return (j.data || []).length;
+}
+
+/* ================= Verbrauch ================= */
+function costOf(model, inTok, outTok) {
+  const p = allModels()[model];
+  if (!p || p.in == null) return 0;
+  return inTok * p.in / 1e6 + outTok * p.out / 1e6;
+}
+function recordUsage(inTok, outTok, cost) {
+  if (usage.month !== monthKey()) { usage.month = monthKey(); usage.monthCost = 0; }
+  usage.req++; usage.in += inTok; usage.out += outTok; usage.cost += cost; usage.monthCost += cost;
+  store.set("usage", usage);
+  session.tokens += inTok + outTok; session.cost += cost;
+  renderUsage();
+}
+function fmtNum(n) { return n.toLocaleString("de-AT"); }
+function fmtUsd(n, d) { return "$" + n.toFixed(d == null ? (n < 0.1 ? 4 : 2) : d); }
+function renderUsage() {
+  $("uSession").textContent = fmtNum(session.tokens) + " Tokens · " + fmtUsd(session.cost, 4);
+  $("uTotal").textContent = fmtUsd(usage.cost) + " (Monat " + fmtUsd(usage.monthCost) + ")";
+  $("stReq").textContent = fmtNum(usage.req);
+  $("stIn").textContent = fmtNum(usage.in);
+  $("stOut").textContent = fmtNum(usage.out);
+  $("stCost").textContent = fmtUsd(usage.cost, 4);
+  $("stMonth").textContent = fmtUsd(usage.monthCost, 4);
+}
+
+/* ================= Sprachausgabe (TTS) ================= */
+let voices = [];
+function loadVoices() {
+  if (!("speechSynthesis" in window)) return;
+  voices = speechSynthesis.getVoices();
+  const sel = $("sVoice"); sel.innerHTML = "";
+  const auto = document.createElement("option"); auto.value = ""; auto.textContent = "Automatisch (Deutsch)"; sel.appendChild(auto);
+  const sorted = voices.slice().sort((a, b) => (b.lang.startsWith("de") - a.lang.startsWith("de")) || a.name.localeCompare(b.name));
+  for (const v of sorted) {
+    const o = document.createElement("option"); o.value = v.voiceURI; o.textContent = v.name + " (" + v.lang + ")"; sel.appendChild(o);
+  }
+  sel.value = S.voice;
+}
+if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+
+function pickVoice() {
+  if (S.voice) { const v = voices.find(v => v.voiceURI === S.voice); if (v) return v; }
+  const want = S.lang.startsWith("en") ? "en" : "de";
+  return voices.find(v => v.lang.replace("_", "-").startsWith(S.lang)) || voices.find(v => v.lang.startsWith(want)) || null;
+}
+function cleanForSpeech(t) {
+  return t.replace(/```[\s\S]*?```/g, " ")
+          .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+          .replace(/https?:\/\/\S+/g, "")
+          .replace(/[*_#`>~|]/g, "")
+          .replace(/^\s*[-•]\s+/gm, "")
+          .replace(/°C/g, " Grad")
+          .replace(/\s+/g, " ").trim();
+}
+let speaking = false;
+function speak(text, force) {
+  return new Promise(resolve => {
+    if ((!S.tts && !force) || !("speechSynthesis" in window)) return resolve();
+    const clean = cleanForSpeech(text);
+    const parts = (clean.match(/[^.!?]+[.!?]*/g) || [clean]).map(s => s.trim()).filter(Boolean);
+    if (!parts.length) return resolve();
+    speaking = true; updateMic();
+    const v = pickVoice();
+    parts.forEach((p, i) => {
+      const u = new SpeechSynthesisUtterance(p);
+      u.lang = v ? v.lang : (S.lang.startsWith("en") ? "en-US" : "de-DE");
+      if (v) u.voice = v;
+      u.rate = S.rate;
+      if (i === parts.length - 1) {
+        u.onend = u.onerror = () => { speaking = false; updateMic(); resolve(); };
+      }
+      speechSynthesis.speak(u);
+    });
+  });
+}
+function stopSpeaking() { if ("speechSynthesis" in window) speechSynthesis.cancel(); speaking = false; updateMic(); }
+
+/* ================= Spracherkennung (STT) ================= */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false, busy = false;
+
+const STT_ERRORS = {
+  "not-allowed": "Mikrofon blockiert – in Chrome beim Schloss-Symbol neben der Adresse erlauben.",
+  "service-not-allowed": "Spracherkennung nicht erlaubt (Seite muss über https laufen).",
+  "network": "Spracherkennung braucht Internet – Verbindung prüfen.",
+  "no-speech": "Nichts gehört – nochmal tippen und sprechen.",
+  "audio-capture": "Kein Mikrofon gefunden.",
+  "aborted": "Abgebrochen."
+};
+
+function startListening() {
+  if (!SR) { setStatus("Spracherkennung nicht verfügbar – bitte Chrome verwenden oder tippen."); return; }
+  if (busy) return;
+  stopSpeaking();
+  unlockAudio();
+  rec = new SR();
+  rec.lang = S.lang; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  let finalText = "", lastErr = null;
+  rec.onstart = () => { listening = true; updateMic(); setStatus("🎤 Ich höre zu …"); };
+  rec.onresult = e => {
+    let interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+    }
+    $("partial").textContent = (finalText + " " + interim).trim();
+  };
+  rec.onerror = e => { lastErr = e.error; };
+  rec.onend = () => {
+    listening = false; updateMic(); $("partial").textContent = "";
+    const t = finalText.trim();
+    if (t) handleInput(t);
+    else setStatus(lastErr ? (STT_ERRORS[lastErr] || "Fehler: " + lastErr) : "Nichts verstanden – nochmal?");
+  };
+  try { rec.start(); } catch (e) { setStatus("Mikrofon konnte nicht starten: " + e.message); }
+}
+function stopListening() { if (rec && listening) rec.stop(); }
+
+function updateMic() {
+  const b = $("micBtn");
+  b.className = "";
+  if (listening) { b.classList.add("listening"); b.textContent = "⏹"; }
+  else if (busy) { b.classList.add("busy"); b.textContent = "⏳"; }
+  else if (speaking) { b.classList.add("speaking"); b.textContent = "🔊"; }
+  else b.textContent = "🎤";
+}
+$("micBtn").addEventListener("click", () => {
+  if (listening) return stopListening();
+  if (speaking) { stopSpeaking(); return startListening(); }
+  startListening();
+});
+$("stopBtn").addEventListener("click", () => { stopListening(); stopSpeaking(); stopAlarm(); setStatus("Gestoppt."); });
+$("muteBtn").addEventListener("click", () => {
+  S.tts = !S.tts; store.set("tts", S.tts); $("sTts").checked = S.tts;
+  if (!S.tts) stopSpeaking();
+  renderMute(); setStatus(S.tts ? "Vorlesen an" : "Vorlesen aus");
+});
+function renderMute() { $("muteBtn").textContent = S.tts ? "🔊" : "🔇"; }
+
+/* ================= Texteingabe ================= */
+function sendText() { const i = $("textInput"); const t = i.value.trim(); if (!t) return; i.value = ""; unlockAudio(); handleInput(t); }
+$("sendBtn").addEventListener("click", sendText);
+$("textInput").addEventListener("keydown", e => { if (e.key === "Enter") sendText(); });
+
+/* ================= Claude-API ================= */
+function apiHeaders() {
+  return {
+    "content-type": "application/json",
+    "x-api-key": S.key,
+    "anthropic-version": "2023-06-01",
+    "anthropic-dangerous-direct-browser-access": "true"
+  };
+}
+async function apiError(r) {
+  let msg = "HTTP " + r.status;
+  try { const j = await r.json(); if (j.error && j.error.message) msg = j.error.message; } catch (e) {}
+  const hints = { 401: " – API-Key ungültig.", 400: "", 403: " – kein Zugriff.", 404: " – Modell nicht gefunden?", 429: " – zu viele Anfragen, kurz warten.", 529: " – Anthropic überlastet, gleich nochmal." };
+  if (/credit balance/i.test(msg)) msg += " – Guthaben in der Claude Console aufladen.";
+  const e = new Error(msg + (hints[r.status] || "")); e.status = r.status; return e;
+}
+
+const TOOLS = [
+  {
+    name: "get_weather",
+    description: "Holt aktuelles Wetter und Vorhersage für einen Ort und zeigt eine Wetterkarte auf dem Bildschirm an. Immer verwenden, wenn nach Wetter, Temperatur, Regen, Schnee, Wind oder was man anziehen soll gefragt wird.",
+    input_schema: { type: "object", properties: {
+      location: { type: "string", description: "Ortsname, z. B. 'Wien' oder 'Klagenfurt'. Leer lassen für den Standardort." },
+      days: { type: "integer", description: "Tage Vorhersage, 1 bis 7. Standard 3." }
+    } }
+  },
+  {
+    name: "set_timer",
+    description: "Startet einen sichtbaren Küchen-Timer mit Alarmton. Für Kochzeiten, Eieruhr, Backofen usw.",
+    input_schema: { type: "object", properties: {
+      minutes: { type: "number", description: "Dauer in Minuten (Dezimalzahl erlaubt, z. B. 0.5 für 30 Sekunden)." },
+      label: { type: "string", description: "Kurzer Name, z. B. 'Nudeln'." }
+    }, required: ["minutes"] }
+  },
+  {
+    name: "open_website",
+    description: "Zeigt einen großen Link-Button zu einer Webseite, die im Browser geöffnet werden kann. Für Rezepte, Nachrichten, Karten, Öffnungszeiten oder alles, was man besser im Browser ansieht. Wenn keine konkrete Seite bekannt ist, eine Google-Suche verwenden: https://www.google.com/search?q=...",
+    input_schema: { type: "object", properties: {
+      url: { type: "string", description: "Vollständige https-URL." },
+      title: { type: "string", description: "Kurzer Titel für den Button." }
+    }, required: ["url", "title"] }
+  }
+];
+
+function systemPrompt() {
+  const now = new Date();
+  const date = now.toLocaleDateString("de-AT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const time = now.toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" });
+  return `Du bist der Sprachassistent auf einem Küchen-Tablet einer Familie. Standardort: ${S.location}. Heute ist ${date}, ${time} Uhr.
+Deine Antworten werden laut vorgelesen. Antworte deshalb auf Deutsch, kurz (meist 1 bis 3 Sätze), natürlich gesprochen – ohne Markdown, Aufzählungszeichen, Tabellen oder Emojis. Bei Rezepten: Zutaten in einem Satz, Schritte knapp; biete an, Details zu zeigen.
+Werkzeuge:
+- Wetterfragen: immer get_weather verwenden, danach das Wetter in 1 bis 2 Sätzen zusammenfassen (die Karte zeigt Details).
+- Timer und Kochzeiten: set_timer, dann kurz bestätigen.
+- Wenn etwas besser im Browser angesehen wird (Rezeptseite, Nachrichten, Karte, Suche): open_website und kurz sagen, dass der Link angezeigt wird.
+Wenn du etwas nicht sicher weißt, sag das ehrlich.`;
+}
+
+/* Gesprächsverlauf: Liste von Runden, jede Runde = Liste von Nachrichten */
+let turns = [];
+
+async function callClaude(messages) {
+  const r = await fetch(API + "/messages", {
+    method: "POST", headers: apiHeaders(),
+    body: JSON.stringify({ model: S.model, max_tokens: 1024, system: systemPrompt(), tools: TOOLS, messages })
+  });
+  if (!r.ok) throw await apiError(r);
+  return r.json();
+}
+
+async function handleInput(text) {
+  if (busy) return;
+  if (!S.key) { add("system", "Bitte zuerst den API-Key in den Einstellungen eintragen."); openSettings(); return; }
+  stopListening(); stopSpeaking();
+  add("user", text);
+
+  busy = true; updateMic(); setStatus("Claude denkt nach …");
+  const thinking = add("thinking", "…");
+  const turn = [{ role: "user", content: text }];
+  turns.push(turn);
+  let tin = 0, tout = 0, spoken = [];
+
+  try {
+    for (let step = 0; step < 5; step++) {
+      const ctx = turns.slice(-MAX_TURNS).flat();
+      const data = await callClaude(ctx);
+      tin += (data.usage && data.usage.input_tokens) || 0;
+      tout += (data.usage && data.usage.output_tokens) || 0;
+      turn.push({ role: "assistant", content: data.content });
+
+      const txt = data.content.filter(b => b.type === "text").map(b => b.text).join("\n").trim();
+      if (txt) { thinking.remove(); add("assistant", txt); spoken.push(txt); }
+
+      if (data.stop_reason !== "tool_use") break;
+
+      const results = [];
+      for (const b of data.content.filter(b => b.type === "tool_use")) {
+        setStatus("⚙️ " + ({ get_weather: "Hole Wetter …", set_timer: "Stelle Timer …", open_website: "Bereite Link vor …" }[b.name] || b.name));
+        let out;
+        try { out = await runTool(b.name, b.input || {}); }
+        catch (e) { out = { fehler: e.message }; }
+        results.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(out) });
+      }
+      turn.push({ role: "user", content: results });
+      if (!thinking.isConnected) chatInner.appendChild(thinking);
+    }
+    thinking.remove();
+    const cost = costOf(S.model, tin, tout);
+    recordUsage(tin, tout, cost);
+    const meta = document.createElement("div"); meta.className = "meta";
+    meta.textContent = `${allModels()[S.model].label.split(" –")[0]} · ↑${fmtNum(tin)} ↓${fmtNum(tout)} Tokens · ${fmtUsd(cost, 5)}`;
+    addEl(meta);
+
+    // Letzter Schritt muss eine Assistant-Antwort sein, sonst Runde verwerfen
+    if (turn[turn.length - 1].role !== "assistant") turns.pop();
+  } catch (e) {
+    thinking.remove();
+    turns.pop();
+    add("error", "⚠️ " + (e.message === "Failed to fetch" ? "Keine Verbindung zu Anthropic – WLAN prüfen." : e.message));
+    if (e.status === 401) openSettings();
+  }
+
+  busy = false; updateMic();
+  if (spoken.length) {
+    setStatus("🔊 Antworte …");
+    await speak(spoken.join(" "));
+  }
+  setStatus("Tippe auf das Mikrofon und sprich");
+  if (S.convo && spoken.length && !listening) setTimeout(startListening, 300);
+}
+
+/* ================= Werkzeuge ================= */
+async function runTool(name, input) {
+  if (name === "get_weather") return getWeather(input);
+  if (name === "set_timer") return setTimer(input);
+  if (name === "open_website") return openWebsite(input);
+  return { fehler: "Unbekanntes Werkzeug" };
+}
+
+const WMO = {0:["☀️","klar"],1:["🌤️","überwiegend klar"],2:["⛅","teils bewölkt"],3:["☁️","bedeckt"],45:["🌫️","Nebel"],48:["🌫️","Reifnebel"],
+51:["🌦️","leichter Nieselregen"],53:["🌦️","Nieselregen"],55:["🌧️","starker Nieselregen"],56:["🌧️","gefrierender Niesel"],57:["🌧️","gefrierender Niesel"],
+61:["🌦️","leichter Regen"],63:["🌧️","Regen"],65:["🌧️","starker Regen"],66:["🌧️","gefrierender Regen"],67:["🌧️","gefrierender Regen"],
+71:["🌨️","leichter Schneefall"],73:["🌨️","Schneefall"],75:["❄️","starker Schneefall"],77:["🌨️","Schneegriesel"],
+80:["🌦️","Regenschauer"],81:["🌧️","Regenschauer"],82:["⛈️","heftige Schauer"],85:["🌨️","Schneeschauer"],86:["❄️","starke Schneeschauer"],
+95:["⛈️","Gewitter"],96:["⛈️","Gewitter mit Hagel"],99:["⛈️","Gewitter mit Hagel"]};
+const wmo = c => WMO[c] || ["🌡️", "unbekannt"];
+
+async function getWeather(input) {
+  const place = (input.location || S.location || "Wien").trim();
+  const days = Math.min(7, Math.max(1, parseInt(input.days, 10) || 3));
+  const g = await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&language=de&name=" + encodeURIComponent(place)).then(r => r.json());
+  if (!g.results || !g.results.length) return { fehler: "Ort nicht gefunden: " + place };
+  const loc = g.results[0];
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + loc.latitude + "&longitude=" + loc.longitude +
+    "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation" +
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=" + days;
+  const w = await fetch(url).then(r => r.json());
+  if (!w.current) return { fehler: "Wetterdienst nicht erreichbar" };
+
+  const name = loc.name + (loc.admin1 && loc.admin1 !== loc.name ? ", " + loc.admin1 : "");
+  const [emo, desc] = wmo(w.current.weather_code);
+  const card = document.createElement("div"); card.className = "card";
+  const now = document.createElement("div"); now.className = "w-now";
+  const e1 = document.createElement("div"); e1.className = "w-emoji"; e1.textContent = emo;
+  const t1 = document.createElement("div"); t1.className = "w-temp"; t1.textContent = Math.round(w.current.temperature_2m) + "°";
+  const d1 = document.createElement("div"); d1.className = "w-desc";
+  d1.textContent = "📍 " + name + "\n" + desc + " · gefühlt " + Math.round(w.current.apparent_temperature) + "°\nWind " + Math.round(w.current.wind_speed_10m) + " km/h";
+  d1.style.whiteSpace = "pre-line";
+  now.append(e1, t1, d1); card.appendChild(now);
+
+  const grid = document.createElement("div"); grid.className = "w-days";
+  const tage = [];
+  w.daily.time.forEach((dt, i) => {
+    const [de, dd] = wmo(w.daily.weather_code[i]);
+    const wd = i === 0 ? "Heute" : new Date(dt + "T12:00").toLocaleDateString("de-AT", { weekday: "short" });
+    const cell = document.createElement("div"); cell.className = "w-day";
+    const rp = w.daily.precipitation_probability_max ? w.daily.precipitation_probability_max[i] : null;
+    for (const [cls, txt] of [["", wd], ["e", de], ["mx", Math.round(w.daily.temperature_2m_max[i]) + "°"], ["mn", Math.round(w.daily.temperature_2m_min[i]) + "°"], ["rp", rp != null ? "💧" + rp + "%" : ""]]) {
+      const s = document.createElement("div"); if (cls) s.className = cls; s.textContent = txt; cell.appendChild(s);
+    }
+    grid.appendChild(cell);
+    tage.push({ tag: wd, datum: dt, wetter: dd, max: w.daily.temperature_2m_max[i], min: w.daily.temperature_2m_min[i], regenwahrscheinlichkeit: rp });
+  });
+  card.appendChild(grid);
+  const a = document.createElement("a"); a.className = "big"; a.target = "_blank"; a.rel = "noopener";
+  a.href = "https://www.google.com/search?q=" + encodeURIComponent("Wetter " + loc.name); a.textContent = "Im Browser öffnen";
+  card.appendChild(a);
+  addEl(card);
+
+  return { ort: name, aktuell: { temperatur: w.current.temperature_2m, gefuehlt: w.current.apparent_temperature, wetter: desc, wind_kmh: w.current.wind_speed_10m, niederschlag_mm: w.current.precipitation }, tage };
+}
+
+function openWebsite(input) {
+  let u;
+  try { u = new URL(input.url); } catch (e) { return { fehler: "Ungültige URL" }; }
+  if (u.protocol !== "https:") return { fehler: "Nur https-Links erlaubt" };
+  const card = document.createElement("div"); card.className = "card";
+  const h = document.createElement("h3"); h.textContent = "🌐 " + (input.title || u.hostname);
+  const host = document.createElement("div"); host.className = "host"; host.textContent = u.hostname;
+  const a = document.createElement("a"); a.className = "big"; a.href = u.href; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Öffnen";
+  card.append(h, host, a); addEl(card);
+  return { angezeigt: true };
+}
+
+/* ---- Timer ---- */
+const timers = new Map(); let timerSeq = 0;
+function fmtTime(s) { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); }
+function setTimer(input) {
+  const min = Number(input.minutes);
+  if (!(min > 0) || min > 24 * 60) return { fehler: "Ungültige Dauer" };
+  const id = ++timerSeq, label = (input.label || "Timer").slice(0, 30);
+  const el = document.createElement("div"); el.className = "timer";
+  const l = document.createElement("span"); l.className = "tl"; l.textContent = "⏲ " + label;
+  const t = document.createElement("span"); t.className = "tt";
+  const x = document.createElement("button"); x.textContent = "✕"; x.title = "Timer beenden";
+  x.addEventListener("click", () => removeTimer(id));
+  el.addEventListener("click", ev => { if (ev.target !== x && timers.get(id) && timers.get(id).done) removeTimer(id); });
+  el.append(l, t, x); $("timers").appendChild(el);
+  timers.set(id, { end: Date.now() + min * 60000, label, el, tEl: t, done: false });
+  tickTimers();
+  return { gestartet: true, label, minuten: min };
+}
+function removeTimer(id) { const t = timers.get(id); if (t) t.el.remove(); timers.delete(id); if (![...timers.values()].some(t => t.done)) stopAlarm(); }
+function tickTimers() {
+  for (const [, t] of timers) {
+    const left = Math.max(0, Math.ceil((t.end - Date.now()) / 1000));
+    t.tEl.textContent = t.done ? "Fertig!" : fmtTime(left);
+    if (left === 0 && !t.done) {
+      t.done = true; t.el.classList.add("ringing"); t.tEl.textContent = "Fertig!";
+      startAlarm();
+      speak("Der Timer " + t.label + " ist abgelaufen.", true);
+    }
+  }
+}
+setInterval(tickTimers, 250);
+
+/* ---- Alarmton ---- */
+let actx = null, alarmIv = null;
+function unlockAudio() {
+  try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch (e) {}
+}
+function beep() {
+  if (!actx) return;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = "sine"; o.frequency.value = 880;
+  g.gain.setValueAtTime(0.0001, actx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.5, actx.currentTime + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.4);
+  o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.45);
+}
+function startAlarm() { if (alarmIv) return; beep(); alarmIv = setInterval(beep, 900); }
+function stopAlarm() { clearInterval(alarmIv); alarmIv = null; }
+
+/* ================= Bildschirm an / Vollbild ================= */
+let wakeLock = null;
+async function applyWake() {
+  try {
+    if (S.wake && "wakeLock" in navigator && document.visibilityState === "visible") {
+      if (!wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => { wakeLock = null; }); }
+    } else if (!S.wake && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", applyWake);
+document.addEventListener("click", applyWake, { once: true });
+$("fsBtn").addEventListener("click", () => {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen().catch(() => setStatus("Vollbild nicht möglich – über 'Zum Startbildschirm' installieren."));
+});
+
+/* ================= Einstellungen ================= */
+function openSettings() {
+  $("sKey").value = S.key; $("sModel").value = S.model; $("sLoc").value = S.location; $("sLang").value = S.lang;
+  $("sVoice").value = S.voice; $("sRate").value = S.rate; $("rateVal").textContent = Number(S.rate).toFixed(2);
+  $("sTts").checked = S.tts; $("sConvo").checked = S.convo; $("sWake").checked = S.wake;
+  $("testResult").textContent = ""; updatePriceNote(); renderUsage();
+  $("settings").classList.add("open");
+  if (!S.key) setTimeout(() => $("sKey").focus(), 100);
+}
+function closeSettings() { $("settings").classList.remove("open"); }
+$("settingsBtn").addEventListener("click", openSettings);
+$("settings").addEventListener("click", e => { if (e.target.id === "settings" && S.key) closeSettings(); });
+$("sRate").addEventListener("input", e => { $("rateVal").textContent = Number(e.target.value).toFixed(2); });
+
+$("saveBtn").addEventListener("click", () => {
+  const k = $("sKey").value.trim();
+  if (k && !k.startsWith("sk-")) { $("testResult").textContent = "❌ Der Key muss mit sk- beginnen."; return; }
+  const keyChanged = k !== S.key;
+  S.key = k; S.model = $("sModel").value; S.location = $("sLoc").value.trim() || "Wien"; S.lang = $("sLang").value;
+  S.voice = $("sVoice").value; S.rate = Number($("sRate").value); S.tts = $("sTts").checked; S.convo = $("sConvo").checked; S.wake = $("sWake").checked;
+  saveSettings(); fillModelSelects(); renderMute(); applyWake();
+  closeSettings();
+  if (!S.key) { add("system", "Ohne API-Key kann ich nicht antworten."); return; }
+  if (keyChanged) fetchModels().catch(() => {});
+  add("system", "Gespeichert ✓");
+});
+$("testBtn").addEventListener("click", async () => {
+  const k = $("sKey").value.trim(); if (!k) { $("testResult").textContent = "Bitte erst einen Key eintragen."; return; }
+  const old = S.key; S.key = k; $("testResult").textContent = "Teste …";
+  try { const n = await fetchModels(); $("testResult").textContent = "✅ Verbindung OK – " + n + " Modelle verfügbar."; }
+  catch (e) { S.key = old; $("testResult").textContent = "❌ " + (e.message === "Failed to fetch" ? "Keine Verbindung zu api.anthropic.com" : e.message); }
+});
+let confirmReset = 0, confirmClear = 0;
+$("resetUsageBtn").addEventListener("click", e => {
+  if (Date.now() - confirmReset > 3000) { confirmReset = Date.now(); e.target.textContent = "Wirklich? Nochmal tippen"; return; }
+  usage = { req: 0, in: 0, out: 0, cost: 0, month: monthKey(), monthCost: 0 }; store.set("usage", usage);
+  session = { tokens: 0, cost: 0 }; renderUsage(); e.target.textContent = "Zähler zurücksetzen";
+});
+$("clearChatBtn").addEventListener("click", e => {
+  if (Date.now() - confirmClear > 3000) { confirmClear = Date.now(); e.target.textContent = "Wirklich? Nochmal tippen"; return; }
+  turns = []; chatInner.innerHTML = ""; e.target.textContent = "Chat leeren"; closeSettings(); add("system", "Neuer Chat.");
+});
+
+/* ================= Start ================= */
+fillModelSelects(); renderUsage(); renderMute(); updateMic();
+if (location.protocol === "file:" || location.protocol === "content:") {
+  add("system", "Hinweis: Als lokale Datei geöffnet. Mikrofon und 'Bildschirm an' funktionieren nur zuverlässig über eine https-Adresse (z. B. GitHub Pages).");
+}
+if (!SR) add("system", "Spracherkennung wird in diesem Browser nicht unterstützt – bitte Chrome verwenden. Tippen geht trotzdem.");
+if (!S.key) { add("system", "Willkommen! Trag zuerst deinen API-Key ein."); openSettings(); }
+else add("system", "Bereit. Tippe auf das Mikrofon und sprich – z. B. „Wie wird das Wetter morgen?“ oder „Stell einen Timer auf 8 Minuten für die Eier.“");
+</script>
+</body>
+</html>
