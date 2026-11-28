@@ -242,6 +242,13 @@ function deviceSpeak(text, my) {
 function cloudReady() {
   return (S.ttsProvider === "openai" && S.openaiKey) || (S.ttsProvider === "elevenlabs" && S.elevenKey && S.elevenVoice);
 }
+/* Voice-ID auch aus einem kopierten Link herausholen */
+function elevenVoiceId(v) {
+  v = String(v || "").trim();
+  if (/^[A-Za-z0-9]{15,32}$/.test(v)) return v;
+  const q = v.match(/[?&](?:voiceId|voice_id|voice)=([A-Za-z0-9]{15,32})/i); if (q) return q[1];
+  const all = v.match(/[A-Za-z0-9]{20}/g); return all ? all[all.length - 1] : v;
+}
 async function cloudFetch(text) {
   let url, opts;
   if (S.ttsProvider === "openai") {
@@ -252,11 +259,17 @@ async function cloudFetch(text) {
     url = "https://api.openai.com/v1/audio/speech";
     opts = { method: "POST", headers: { "Authorization": "Bearer " + S.openaiKey, "Content-Type": "application/json" }, body: JSON.stringify(body) };
   } else {
-    url = "https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(S.elevenVoice) + "?output_format=mp3_44100_128";
-    opts = { method: "POST", headers: { "xi-api-key": S.elevenKey, "Content-Type": "application/json", "Accept": "audio/mpeg" },
-             body: JSON.stringify({ text: text.slice(0, 4000), model_id: S.elevenModel || "eleven_multilingual_v2" }) };
+    url = "https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(elevenVoiceId(S.elevenVoice)) + "?output_format=mp3_44100_128";
+    const body = { text: text.slice(0, 4000) };
+    if ((S.elevenModel || "").trim()) body.model_id = S.elevenModel.trim();
+    opts = { method: "POST", headers: { "xi-api-key": (S.elevenKey || "").trim(), "Content-Type": "application/json", "Accept": "audio/mpeg" }, body: JSON.stringify(body) };
   }
-  const r = await fetch(url, opts);
+  let r = await fetch(url, opts);
+  // Unbekanntes Modell → ohne Modellangabe nochmal (ElevenLabs nimmt dann sein Standardmodell)
+  if (!r.ok && S.ttsProvider === "elevenlabs" && (r.status === 400 || r.status === 422)) {
+    const t = await r.clone().text().catch(() => "");
+    if (/model/i.test(t)) { const b = JSON.parse(opts.body); delete b.model_id; r = await fetch(url, Object.assign({}, opts, { body: JSON.stringify(b) })); }
+  }
   if (!r.ok) {
     let m = "";
     try {
