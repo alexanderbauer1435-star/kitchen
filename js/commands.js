@@ -109,6 +109,25 @@ async function tryLocalCommand(text) {
     return true;
   }
 
+  /* --- Radio --- */
+  if (/^(radio|musik) (aus|stopp|stop|beenden|ausschalten|ausmachen)$|^(stopp|stop|beende) (das |die )?(radio|musik)$|^mach (das radio|die musik) aus$/.test(t)) {
+    radioStop(); localReply(text, "Radio ist aus."); return true;
+  }
+  if (radioNow && /^(radio |musik |mach |etwas |ein bisschen |bitte )*(lauter|leiser)( bitte)?$/.test(t)) {
+    const v = radioVolume(/lauter/.test(t) ? 0.15 : -0.15); localReply(text, "Lautstärke " + v + " Prozent."); return true;
+  }
+  const rm = t.match(/^(?:spiel|spiele|mach|starte|schalt|schalte|dreh)(?: mir)?(?: (?:das|den|die))? ?(?:radio|sender|musik)?(?: (.+?))?(?: (?:an|ein|auf))?$/);
+  if (rm && (/(radio|sender)/.test(t) || (rm[1] && findPreset(rm[1])))) {
+    const r = await radioPlay(rm[1] || "");
+    localReply(text, r.ok ? r.sender + " läuft." : r.fehler); return true;
+  }
+  if (/^(radio|radio an|radio ein|musik an)$/.test(t)) { const r = await radioPlay(""); localReply(text, r.ok ? r.sender + " läuft." : r.fehler); return true; }
+
+  /* --- Briefing --- */
+  if (/^(guten morgen|morgen|briefing|morgenbriefing|tagesuberblick|tagesubersicht|was steht heute an|was gibts heute|was gibt es heute)$/.test(t)) {
+    runBriefing("manual"); recordLocal(); return true;
+  }
+
   /* --- Uhrzeit & Datum --- */
   if (/^(wie spat ist es|wie viel uhr ist es|wieviel uhr ist es|uhrzeit)$/.test(t)) {
     localReply(text, "Es ist " + new Date().toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" }) + " Uhr."); return true;

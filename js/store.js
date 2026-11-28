@@ -3,7 +3,9 @@
    KIRA – Einstellungen, Profile, Verbrauch
    ============================================================ */
 
-const API = "https://api.anthropic.com/v1";
+/* Claude direkt oder über den eigenen Server (Cloudflare Worker) */
+function serverClaude() { return !!(S.serverClaude && S.serverUrl && S.serverToken); }
+function apiBase() { return serverClaude() ? S.serverUrl.replace(/\/+$/, "") + "/v1" : "https://api.anthropic.com/v1"; }
 
 /* Preise in USD je 1 Mio. Tokens (Anthropic-Listenpreise, Stand Nov. 2026).
    read = Cache-Lesen; Cache-Schreiben (5 Min.) kostet das 1,25-Fache des Input-Preises. */
@@ -42,6 +44,9 @@ const DEFAULTS = {
   pin: "",
   bigView: true, splitView: true, localCommands: true,
   motion: false, sleepMinutes: 30,
+  radioVolume: 0.6, radioLast: "",
+  briefing: false, briefingTime: "07:00", briefingDays: "all", briefingWaitMotion: true, briefingNews: false, briefingRadio: "",
+  serverUrl: "", serverToken: "", serverClaude: false, serverSync: false,
   profiles: DEFAULT_PROFILES, activeProfile: "family"
 };
 
@@ -75,6 +80,7 @@ function monthKey() { const d = new Date(); return d.getFullYear() + "-" + Strin
 
 let usage = store.get("usage", null) || { req: 0, in: 0, out: 0, searches: 0, cost: 0, month: monthKey(), monthCost: 0, byProfile: {} };
 usage.cacheRead = usage.cacheRead || 0; usage.cacheWrite = usage.cacheWrite || 0; usage.local = usage.local || 0;
+usage.tts = usage.tts || { month: "", chars: 0, cached: 0 };
 let session = { tokens: 0, cost: 0 };
 
 function rollMonth() {
@@ -88,6 +94,11 @@ function costOf(model, u) {
     (u.cr || 0) * (p.read != null ? p.read : p.in * 0.1) / 1e6 + (u.out || 0) * p.out / 1e6;
   return tokens + (u.searches || 0) * WEB_SEARCH_COST;
 }
+function recordTts(chars, cached) {
+  if (usage.tts.month !== monthKey()) usage.tts = { month: monthKey(), chars: 0, cached: 0 };
+  if (cached) usage.tts.cached++; else usage.tts.chars += chars;
+  store.set("usage", usage);
+}
 function recordLocal() { usage.local = (usage.local || 0) + 1; store.set("usage", usage); }
 function recordUsage(profileId, u, cost) {
   rollMonth();
@@ -100,7 +111,7 @@ function recordUsage(profileId, u, cost) {
   session.tokens += inTok + outTok; session.cost += cost;
 }
 function resetUsage() {
-  usage = { req: 0, in: 0, out: 0, searches: 0, cost: 0, month: monthKey(), monthCost: 0, byProfile: {}, cacheRead: 0, cacheWrite: 0, local: 0 };
+  usage = { req: 0, in: 0, out: 0, searches: 0, cost: 0, month: monthKey(), monthCost: 0, byProfile: {}, cacheRead: 0, cacheWrite: 0, local: 0, tts: { month: monthKey(), chars: 0, cached: 0 } };
   session = { tokens: 0, cost: 0 };
   store.set("usage", usage);
 }

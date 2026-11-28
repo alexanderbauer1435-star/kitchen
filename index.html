@@ -26,7 +26,7 @@
     <button class="chip" id="profileBtn" title="Profil wechseln"></button>
     <div class="spacer"></div>
     <span id="clock"></span>
-    <button class="iconbtn" id="wakeBtn" title="Aktivierungswort an/aus">👂</button>
+    <button class="chip wake" id="wakeBtn" title="Aktivierungswort an/aus">👂 <span id="wakeLbl">Aus</span></button>
     <button class="iconbtn badge-wrap" id="shopBtn" title="Einkaufsliste">🛒<span class="badge" id="shopBadge"></span></button>
     <button class="iconbtn" id="fsBtn" title="Vollbild">⛶</button>
     <button class="iconbtn" id="settingsBtn" title="Einstellungen">⚙️</button>
@@ -35,7 +35,8 @@
   <div id="usagebar">
     <select id="quickModel" aria-label="Modell"></select>
     <span class="budget"><span>Monat</span> <b id="uMonth">$0.00</b><span class="bar"><i id="uBar"></i></span></span>
-    <span>Sitzung <b id="uSession">0 Tokens · $0.0000</b></span>
+    <span class="sess">Sitzung <b id="uSession">0 Tokens · $0.0000</b></span>
+    <span id="uTts" hidden title="Cloud-Stimme: verbrauchte Zeichen">🔊 <b id="uTtsVal"></b></span>
     <span class="spacer"></span>
     <button class="chip small" id="viewBtn" title="Großanzeige oder ganzer Verlauf"></button>
   </div>
@@ -51,11 +52,20 @@
     <div id="partial"></div>
     <div id="status">Tippe auf das Mikrofon und sprich</div>
     <div class="controls">
-      <button class="side" id="muteBtn" title="Vorlesen an/aus">🔊</button>
-      <button class="side" id="photoBtn" title="Foto senden (z. B. Kühlschrank)">📷</button>
+      <label class="side-wrap"><button class="side" id="muteBtn" title="Vorlesen an/aus">🔊</button><span id="muteLbl">Ton an</span></label>
+      <label class="side-wrap"><button class="side" id="photoBtn" title="Foto senden (z. B. Kühlschrank)">📷</button><span>Foto</span></label>
       <button id="micBtn" aria-label="Sprechen">🎤</button>
-      <button class="side" id="stopBtn" title="Stopp">⏹</button>
-      <button class="side" id="recipeBtn" title="Koch-Modus öffnen" disabled>👩‍🍳</button>
+      <label class="side-wrap"><button class="side" id="stopBtn" title="Alles stoppen">✋</button><span>Stopp</span></label>
+      <label class="side-wrap" id="recipeWrap" hidden><button class="side" id="recipeBtn" title="Koch-Modus öffnen">👩‍🍳</button><span>Kochen</span></label>
+      <label class="side-wrap" id="homeWrap"><button class="side" id="homeBtn" title="Startseite">🏠</button><span>Start</span></label>
+    </div>
+    <div id="radioBar" hidden>
+      <span id="radioName"></span>
+      <button id="radioPlay" title="Pause/Weiter">⏸</button>
+      <button id="radioDown" title="Leiser">−</button>
+      <span id="radioVol"></span>
+      <button id="radioUp" title="Lauter">＋</button>
+      <button id="radioOff" title="Radio aus">✕</button>
     </div>
     <div id="quick"></div>
     <div class="input-row">
@@ -72,11 +82,50 @@
     <div id="sWeather" class="side-card" hidden></div>
     <div id="sTimers"></div>
     <div id="sReminders" class="side-card" hidden></div>
+    <div id="sRadio" class="side-card" hidden></div>
+    <div id="sPantry" class="side-card warn-card" hidden></div>
     <div id="sPlan" class="side-card" hidden></div>
     <div id="sShop" class="side-card" hidden></div>
   </aside>
   </div>
 </div>
+
+<!-- Willkommen / erster Start -->
+<section id="welcome" class="overlay">
+  <div class="welcome-inner">
+    <img src="icons/icon.svg" alt="" class="welcome-logo">
+    <h1>Willkommen bei <span class="grad">KIRA</span></h1>
+    <p class="welcome-sub">Kitchen Intelligence for Recipes &amp; Assistance – deine Sprachassistentin für die Küche.</p>
+    <div class="welcome-steps">
+      <div class="wstep">
+        <div class="wnum">1</div>
+        <div class="wbody">
+          <h3>Zugang zu Claude</h3>
+          <input type="password" id="wKey" placeholder="Anthropic API-Key (sk-ant-…)" autocomplete="off" spellcheck="false">
+          <div class="note">Den Key bekommst du auf platform.claude.com → Settings → API Keys. Er bleibt nur auf diesem Tablet.</div>
+        </div>
+      </div>
+      <div class="wstep">
+        <div class="wnum">2</div>
+        <div class="wbody">
+          <h3>Wo steht die Küche?</h3>
+          <input id="wLoc" placeholder="Ort fürs Wetter, z. B. Wien">
+        </div>
+      </div>
+      <div class="wstep">
+        <div class="wnum">3</div>
+        <div class="wbody">
+          <h3>Mikrofon &amp; Stimme</h3>
+          <div class="row"><button class="btn" id="wMic">🎤 Mikrofon erlauben</button><button class="btn" id="wVoice">🔊 Stimme testen</button></div>
+          <div class="note" id="wMicRes">Chrome fragt einmal nach dem Mikrofon – bitte „Zulassen“ wählen.</div>
+        </div>
+      </div>
+    </div>
+    <div id="wErr" class="note err"></div>
+    <button class="btn primary big wide" id="wGo">Los geht's ✨</button>
+    <button class="linkbtn" id="wMore">Alle Einstellungen (eigener Server, Profile, Stimme …)</button>
+  </div>
+</section>
 
 <!-- Profil-Menü -->
 <div id="profileMenu" class="menu"></div>
@@ -115,6 +164,24 @@
   <div id="planDays"></div>
   <button class="btn primary" id="planToShop">🛒 Zutaten der Woche auf die Einkaufsliste</button>
   <div class="note">Tipp: „Kira, plan für Mittwoch Spaghetti Bolognese ein“ oder „Mach uns einen Wochenplan, vegetarisch“.</div>
+</aside>
+
+<!-- Vorrat -->
+<aside id="pantry" class="drawer">
+  <div class="drawer-head"><h2>🥫 Vorrat</h2><button class="iconbtn" data-close="pantry">✕</button></div>
+  <div class="pantry-form">
+    <input id="pantryName" placeholder="Lebensmittel …" autocomplete="off">
+    <input id="pantryQty" placeholder="Menge">
+    <select id="pantryLoc"><option value="kuehlschrank">🧊 Kühlschrank</option><option value="tiefkuehler">❄️ Tiefkühler</option><option value="vorrat">🥫 Vorrat</option></select>
+    <input id="pantryDate" type="date" title="Ablaufdatum">
+    <button class="btn primary" id="pantryAdd">＋</button>
+  </div>
+  <div class="row wrap">
+    <button class="btn" id="pantryPhoto">📷 Einkauf per Foto erfassen</button>
+  </div>
+  <button class="btn primary" id="pantryCook">🍳 Was kann ich mit dem Vorrat kochen?</button>
+  <div id="pantryList"></div>
+  <div id="pantryEmpty" class="note">Noch nichts im Vorrat. Sag z. B. „Kira, Joghurt bis Dienstag in den Kühlschrank“ oder fotografiere deinen Einkauf. ☆ = Grundvorrat: wenn verbraucht, kommt er automatisch auf die Einkaufsliste.</div>
 </aside>
 
 <!-- Erinnerungen -->
@@ -273,6 +340,8 @@
       </div>
       <div class="row"><button class="btn" id="ttsTest">▶ Stimme testen</button></div>
       <div id="ttsResult" class="note"></div>
+      <div id="ttsUsage" class="note"></div>
+      <div class="row"><button class="btn" id="ttsCacheClear">Sprach-Cache leeren</button></div>
       <div class="note">Cloud-Stimmen kosten beim jeweiligen Anbieter extra und sind nicht in der Verbrauchsanzeige enthalten. Fällt der Dienst aus, spricht die Tablet-Stimme.</div>
     </details>
 
@@ -281,6 +350,22 @@
       <div class="toggle"><span>Auf „Hey Kira“ hören (ohne Knopfdruck)</span><input type="checkbox" id="sWake"></div>
       <div class="field"><label for="sWakeWord">Aktivierungswort</label><input id="sWakeWord" placeholder="Kira"></div>
       <div class="note">Experimentell: Chrome hört dafür dauernd mit und startet die Erkennung nach jeder Pause neu. Auf Android ist dabei oft ein kurzer Signalton zu hören, und der Akku wird stärker beansprucht – das Tablet sollte am Strom hängen. Im Koch-Modus reichen „weiter“ und „zurück“ ohne Aktivierungswort.</div>
+    </details>
+
+    <details>
+      <summary>☀️ Morgen-Briefing</summary>
+      <div class="toggle"><span>Jeden Morgen den Tag ansagen (Wetter, Erinnerungen, Essen, Vorrat, Einkaufsliste)</span><input type="checkbox" id="sBriefing"></div>
+      <div class="row">
+        <div class="field"><label for="sBriefTime">Uhrzeit</label><input type="time" id="sBriefTime"></div>
+        <div class="field"><label for="sBriefDays">Tage</label>
+          <select id="sBriefDays"><option value="all">täglich</option><option value="weekdays">Mo–Fr</option><option value="weekend">Sa & So</option></select></div>
+      </div>
+      <div class="toggle"><span>Erst ansagen, wenn jemand in die Küche kommt (Bewegungsmelder oder Berührung)</span><input type="checkbox" id="sBriefMotion"></div>
+      <div class="toggle"><span>Danach die 3 wichtigsten Nachrichten (Websuche, ca. 1–2 Cent)</span><input type="checkbox" id="sBriefNews"></div>
+      <div class="field"><label for="sBriefRadio">Danach Radio einschalten</label>
+        <select id="sBriefRadio"><option value="">nein</option><option>Ö3</option><option>FM4</option><option>Ö1</option><option>Radio Wien</option><option>Radio NÖ</option><option>Radio Kärnten</option><option>Kronehit</option><option>Radio Arabella</option></select></div>
+      <div class="row"><button class="btn" id="briefNow">☀️ Jetzt abspielen</button></div>
+      <div class="note">Das Briefing wird auf dem Tablet zusammengestellt und kostet nichts. Jederzeit auch per Stimme: „Kira, guten Morgen“.</div>
     </details>
 
     <details>
@@ -321,6 +406,26 @@
     </details>
 
     <details>
+      <summary>💾 Sicherung &amp; eigener Server</summary>
+      <h4>Sicherung</h4>
+      <div class="toggle"><span>API-Keys, Tokens und PIN mitsichern (Datei dann gut verwahren!)</span><input type="checkbox" id="backupSecrets"></div>
+      <div class="row">
+        <button class="btn" id="backupExport">⬇️ Sicherung herunterladen</button>
+        <button class="btn" id="backupImport">⬆️ Sicherung wiederherstellen</button>
+      </div>
+      <input type="file" id="backupFile" accept="application/json,.json" hidden>
+      <div class="note">Enthält Einstellungen, Profile, Einkaufsliste, Wochenplan, Rezeptbuch, Erinnerungen, Vorrat und Verbrauch. Familienfotos und der Sprach-Cache bleiben auf dem Tablet.</div>
+      <h4>Eigener Server (optional, Cloudflare Worker)</h4>
+      <div class="note">Mit dem kleinen Server aus dem Ordner <code>server/</code> im Repository bleibt der Anthropic-Key auf dem Server statt am Tablet, und Einkaufsliste, Wochenplan, Rezepte, Erinnerungen und Vorrat werden zwischen mehreren Geräten abgeglichen. Anleitung: README.</div>
+      <div class="field"><label for="sSrvUrl">Server-Adresse</label><input id="sSrvUrl" placeholder="https://kira.deinname.workers.dev"></div>
+      <div class="field"><label for="sSrvToken">Zugangs-Token (KIRA_TOKEN)</label><input type="password" id="sSrvToken" autocomplete="off"></div>
+      <div class="toggle"><span>Claude über den Server ansprechen (kein API-Key am Tablet nötig)</span><input type="checkbox" id="sSrvClaude"></div>
+      <div class="toggle"><span>Listen mit anderen Geräten synchronisieren</span><input type="checkbox" id="sSrvSync"></div>
+      <div class="row"><button class="btn" id="srvTest">Server testen</button></div>
+      <div id="srvResult" class="note"></div>
+    </details>
+
+    <details>
       <summary>📊 Verbrauch</summary>
       <div class="stat" id="usageStats"></div>
       <div class="note">Schätzung nach Anthropic-Listenpreisen in USD (inkl. Websuche). Maßgeblich ist die Abrechnung in der Claude Console.</div>
@@ -331,7 +436,7 @@
     </details>
 
     <div class="row"><button class="btn primary big" id="saveBtn">Speichern</button></div>
-    <div class="note center">KIRA · Kitchen Intelligence for Recipes &amp; Assistance · v4</div>
+    <div class="note center">KIRA · Kitchen Intelligence for Recipes &amp; Assistance · v5</div>
   </div>
 </div>
 
@@ -339,15 +444,20 @@
 <script src="js/store.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/voice.js"></script>
+<script src="js/radio.js"></script>
 <script src="js/tools.js"></script>
 <script src="js/recipe.js"></script>
 <script src="js/planner.js"></script>
+<script src="js/pantry.js"></script>
 <script src="js/commands.js"></script>
 <script src="js/motion.js"></script>
 <script src="js/shopping.js"></script>
 <script src="js/dashboard.js"></script>
+<script src="js/backup.js"></script>
 <script src="js/claude.js"></script>
+<script src="js/briefing.js"></script>
 <script src="js/quick.js"></script>
+<script src="js/home.js"></script>
 <script src="js/settings.js"></script>
 <script src="js/main.js"></script>
 </body>

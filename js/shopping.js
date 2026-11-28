@@ -7,7 +7,7 @@ let shop = store.get("shop", []);   // [{ id, text, done, tid }]
 const TD = "https://api.todoist.com/api/v1";
 let tdProjectId = null, tdBusy = false;
 
-function shopSave() { store.set("shop", shop); renderShop(); }
+function shopSave() { store.set("shop", shop); renderShop(); if (typeof markDirty === "function") markDirty("shop"); }
 function shopId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 function shopFind(q) {
   const n = norm(q);

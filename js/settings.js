@@ -10,15 +10,18 @@ const FIELDS = {   // Eingabefeld-ID → Einstellung
   sElKey: "elevenKey", sElVoice: "elevenVoice", sElModel: "elevenModel",
   sWakeWord: "wakeWord", sIdle: "idleMinutes", sCal: "calendarUrl", sPhotoSec: "photoSeconds", sNightFrom: "nightFrom", sNightTo: "nightTo",
   sTdToken: "todoistToken", sTdProject: "todoistProject", sHaUrl: "haUrl", sHaToken: "haToken",
-  sBudget: "budget", sBudgetAction: "budgetAction", sSleep: "sleepMinutes"
+  sBudget: "budget", sBudgetAction: "budgetAction", sSleep: "sleepMinutes",
+  sBriefTime: "briefingTime", sBriefDays: "briefingDays", sBriefRadio: "briefingRadio",
+  sSrvUrl: "serverUrl", sSrvToken: "serverToken"
 };
 const CHECKS = { sWeb: "webSearch", sConvo: "convo", sKeepAwake: "keepAwake", sTts: "tts", sWake: "wakeEnabled", sNight: "nightDim",
-  sBigView: "bigView", sSplit: "splitView", sLocal: "localCommands", sMotion: "motion" };
+  sBigView: "bigView", sSplit: "splitView", sLocal: "localCommands", sMotion: "motion",
+  sBriefing: "briefing", sBriefMotion: "briefingWaitMotion", sBriefNews: "briefingNews", sSrvClaude: "serverClaude", sSrvSync: "serverSync" };
 const NUMERIC = new Set(["rate", "idleMinutes", "photoSeconds", "nightFrom", "nightTo", "budget", "sleepMinutes"]);
 let draftProfiles = null;
 
 async function openSettings() {
-  if (S.key && !(await requirePin("Einstellungen sind mit der Eltern-PIN geschützt."))) return;
+  if (claudeReady() && !(await requirePin("Einstellungen sind mit der Eltern-PIN geschützt."))) return;
   wakePause(); stopListening();
   for (const [id, k] of Object.entries(FIELDS)) if ($(id)) $(id).value = S[k] == null ? "" : S[k];
   for (const [id, k] of Object.entries(CHECKS)) $(id).checked = !!S[k];
@@ -27,15 +30,16 @@ async function openSettings() {
   draftProfiles = JSON.parse(JSON.stringify(S.profiles));
   renderProfilesEditor();
   showProviderFields();
-  renderUsage();
+  renderUsage(); fetchElevenSub(true);
   $("photoCount").textContent = await photoCount();
-  ["testResult", "tdResult", "haResult"].forEach(id => $(id).textContent = "");
+  ["testResult", "tdResult", "haResult", "ttsResult"].forEach(id => $(id).textContent = "");
+  $("srvResult").textContent = syncReady() ? syncInfo : "";
   $("settings").classList.add("open");
   if (!S.key) { $("settings").querySelector("details").open = true; setTimeout(() => $("sKey").focus(), 100); }
 }
 function closeSettings() { $("settings").classList.remove("open"); activity(); }
 $("settingsBtn").addEventListener("click", openSettings);
-$("settingsClose").addEventListener("click", () => { if (S.key) closeSettings(); });
+$("settingsClose").addEventListener("click", () => { if (claudeReady()) closeSettings(); });
 $("sRate").addEventListener("input", e => { $("rateVal").textContent = Number(e.target.value).toFixed(2); });
 $("sTtsProvider").addEventListener("change", showProviderFields);
 function showProviderFields() {
@@ -69,9 +73,10 @@ $("saveBtn").addEventListener("click", () => {
   saveS();
   wakeFatal = false; webSearchDisabled = false;
   if (tdChanged) { tdProjectId = null; tdSync(true); }
+  if (syncReady()) syncNow();
   applyAll();
   closeSettings();
-  if (!S.key) { addSystem("Ohne API-Key kann ich nicht antworten."); return; }
+  if (!claudeReady()) { addSystem("Ohne API-Key kann ich nicht antworten."); return; }
   if (keyChanged) fetchModels().catch(() => {});
   addSystem("Gespeichert ✓");
 });
@@ -138,6 +143,9 @@ function ttsErrorHint(m) {
   return t;
 }
 
+$("briefNow").addEventListener("click", () => { closeSettings(); runBriefing("manual"); });
+$("ttsCacheClear").addEventListener("click", async () => { await clearTtsCache(); $("ttsResult").textContent = "Sprach-Cache geleert."; });
+
 /* ---------------- Fotos ---------------- */
 $("photoAdd").addEventListener("click", () => $("photoFiles").click());
 $("photoFiles").addEventListener("change", async e => {
@@ -162,7 +170,7 @@ $("resetUsageBtn").addEventListener("click", async () => {
   if (!(await confirmDialog("Zähler zurücksetzen?", "Alle Verbrauchszähler werden auf null gesetzt.", "Zurücksetzen"))) return;
   resetUsage(); renderUsage();
 });
-$("clearChatBtn").addEventListener("click", () => { turns = []; chatInner.innerHTML = ""; curGroup = null; closeSettings(); addSystem("Neuer Chat."); });
+$("clearChatBtn").addEventListener("click", () => { turns = []; chatInner.innerHTML = ""; curGroup = null; closeSettings(); showHome(); });
 
 /* ---------------- Profile-Editor ---------------- */
 function renderProfilesEditor() {
@@ -228,6 +236,7 @@ async function switchProfile(id) {
   turns = []; kidMode = null;
   applyAll();
   const p = profile();
+  showHome();
   addSystem(p.emoji + " Profil „" + p.name + "“ aktiv · " + modelInfo(p.model).short + (p.budget > 0 ? " · Budget $" + Number(p.budget).toFixed(2) + "/Monat" : ""));
 }
 
@@ -243,12 +252,13 @@ $("muteBtn").addEventListener("click", () => {
   S.tts = !S.tts; saveS(); if (!S.tts) stopSpeaking();
   renderMute(); setStatus(S.tts ? "Vorlesen an" : "Vorlesen aus");
 });
-function renderMute() { $("muteBtn").textContent = S.tts ? "🔊" : "🔇"; }
+function renderMute() { $("muteBtn").textContent = S.tts ? "🔊" : "🔇"; $("muteLbl").textContent = S.tts ? "Ton an" : "Ton aus"; }
 $("fsBtn").addEventListener("click", () => {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else document.documentElement.requestFullscreen().catch(() => setStatus("Vollbild nicht möglich – über „Zum Startbildschirm“ installieren."));
 });
 
 function applyAll() {
+  renderTtsUsage(); fetchElevenSub(false);
   renderProfileBtn(); fillModelSelects(); renderUsage(); renderMute(); renderWake(); renderShop(); renderQuick(); applyView(); applyWakeLock();
 }

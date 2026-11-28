@@ -1,0 +1,120 @@
+"use strict";
+/* ============================================================
+   KIRA – Startseite (Kacheln) und Willkommen beim ersten Start
+   ============================================================ */
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? "Gute Nacht" : h < 11 ? "Guten Morgen" : h < 14 ? "Mahlzeit" : h < 18 ? "Hallo" : "Guten Abend";
+}
+
+function homeTiles() {
+  const p = profile();
+  const openTimers = [...timers.values()].filter(t => !t.done).length;
+  const openShop = shop.filter(i => !i.done).length;
+  const exp = pantryExpiring(2).length;
+  const todayDish = plan[todayIso()];
+  if (p.kid) return [
+    ["📚", "Hausaufgaben", "Ich helfe beim Verstehen", () => setKidMode("homework"), true],
+    ["❓", "Quiz", "Wer weiß die Antwort?", () => setKidMode("quiz")],
+    ["🌙", "Geschichte", "Zum Einschlafen", () => setKidMode("story")],
+    ["🌤", "Wetter", "Was ziehe ich an?", () => routeInput("Wie ist das Wetter?")],
+    ["⏲", "Timer", openTimers ? openTimers + " läuft" : "Zähneputzen, Spielen …", timerPicker],
+    ["📻", "Radio", radioNow ? radioNow.name + " läuft" : "Musik an", radioPicker]
+  ];
+  return [
+    ["🌤", "Wetter", dashWeather.data ? Math.round(dashWeather.data.current.temperature_2m) + "° · " + wmo(dashWeather.data.current.weather_code)[1] : "Heute & die nächsten Tage", () => routeInput("Wie ist das Wetter?"), true],
+    ["⏲", "Timer", openTimers ? openTimers + " Timer läuft" : "Eier, Nudeln, Backofen", timerPicker],
+    ["🛒", "Einkaufsliste", openShop ? openShop + " offen" : "leer", () => openDrawer("shop")],
+    ["👩‍🍳", "Kochen", recipe ? "Weiter mit " + recipe.title : todayDish ? "Heute: " + todayDish : "Rezept mit Schritt-für-Schritt", cookTile],
+    ["🗓", "Wochenplan", todayDish ? "Heute: " + todayDish : "Essen planen", () => openDrawer("plan")],
+    ["🥫", "Vorrat", exp ? "⚠️ " + exp + " läuft bald ab" : pantry.length + " Sachen", () => openDrawer("pantry")],
+    ["📻", "Radio", radioNow ? radioNow.name + " läuft" : "Ö3, FM4, Ö1 …", radioPicker],
+    ["🔔", "Erinnerungen", reminders.filter(r => !r.fired).length ? reminders.filter(r => !r.fired).length + " geplant" : "Termine nicht vergessen", () => openDrawer("remind")],
+    ["☀️", "Tagesüberblick", "Wetter, Termine, Essen", () => runBriefing("manual")]
+  ];
+}
+const HOME_EXAMPLES = ["Wie wird das Wetter morgen?", "Timer 8 Minuten für die Eier", "Setz Milch auf die Einkaufsliste", "Ich will Kaiserschmarrn machen",
+  "Was muss im Kühlschrank weg?", "Spiel Ö3", "Erinnere mich um 17 Uhr an den Elternabend"];
+const KID_EXAMPLES = ["Warum ist der Himmel blau?", "Erzähl mir einen Witz", "Wie viele Beine hat eine Spinne?", "Spiel FM4"];
+
+function showHome() {
+  const g = newGroup(); g.classList.add("home"); document.body.classList.add("at-home");
+  const p = profile();
+  const hello = el("div", "home-hello");
+  hello.append(document.createTextNode(greeting() + (p.kid ? "! " : ", ")), Object.assign(el("span", "grad", p.kid ? "was machen wir? " + p.emoji : "was steht an?")));
+  g.append(hello, el("div", "home-sub", new Date().toLocaleDateString("de-AT", { weekday: "long", day: "numeric", month: "long" }) +
+    " · " + (S.wakeEnabled ? "Sag „" + (S.wakeWord || "Kira") + "“ oder tippe auf eine Kachel" : "Tippe auf das Mikrofon oder eine Kachel")));
+  const grid = el("div", "tiles");
+  homeTiles().forEach(([icon, title, sub, fn, accent]) => {
+    const b = el("button", "tile" + (accent ? " accent" : ""));
+    b.append(el("span", "ti", icon), el("span", "tt", title), el("span", "ts", sub));
+    b.addEventListener("click", () => { unlockAudio(); activity(); fn(); });
+    grid.appendChild(b);
+  });
+  g.appendChild(grid);
+  const ex = el("div", "examples");
+  ex.appendChild(el("span", "lbl", "Zum Beispiel sagen"));
+  (p.kid ? KID_EXAMPLES : HOME_EXAMPLES).forEach(t => { const b = el("button", null, "„" + t + "“"); b.addEventListener("click", () => { unlockAudio(); routeInput(t); }); ex.appendChild(b); });
+  g.appendChild(ex);
+  const top = () => { chatBox.scrollTop += g.getBoundingClientRect().top - chatBox.getBoundingClientRect().top - 12; };
+  requestAnimationFrame(top); setTimeout(top, 120);
+}
+$("homeBtn").addEventListener("click", () => { activity(); showHome(); });
+
+/* Timer-Schnellwahl */
+async function timerPicker() {
+  const grid = el("div", "timer-grid");
+  [1, 3, 5, 8, 10, 12, 15, 20, 25, 30, 45, 60].forEach(m => {
+    const b = el("button", "btn", m + " Min");
+    b.addEventListener("click", () => { closeDialog(true); addTimer(m, "Timer " + m + " Min"); speak("Timer läuft, " + spokenTime(m * 60) + "."); });
+    grid.appendChild(b);
+  });
+  const inp = el("input"); inp.type = "number"; inp.min = "1"; inp.placeholder = "Andere Minuten …";
+  const f = el("div", "field"); f.appendChild(inp);
+  const v = await dialog("⏲ Timer stellen", [grid, f], [{ label: "Abbrechen", value: null }, { label: "Starten", value: () => inp.value, primary: true }]);
+  const m = Number(v); if (m > 0) { addTimer(m, "Timer " + m + " Min"); speak("Timer läuft, " + spokenTime(Math.round(m * 60)) + "."); }
+}
+function cookTile() {
+  if (recipe) return recipeOpen();
+  const todayDish = plan[todayIso()], fav = todayDish && bookFind(todayDish);
+  if (fav) return bookOpen(fav), setTimeout(sayStep, 100);
+  if (book.length) return openDrawer("book");
+  handleInput(todayDish ? "Ich will heute " + todayDish + " kochen." : "Schlag mir drei schnelle Gerichte für heute vor, gern mit dem, was im Vorrat ist.");
+}
+
+/* ---------------- Willkommen (erster Start) ---------------- */
+function showWelcome() {
+  $("wLoc").value = S.location || "Wien";
+  $("welcome").classList.add("open");
+  setTimeout(() => $("wKey").focus(), 200);
+}
+$("wMic").addEventListener("click", async () => {
+  unlockAudio();
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+    st.getTracks().forEach(t => t.stop());
+    $("wMicRes").textContent = "✅ Mikrofon ist freigegeben.";
+  } catch (e) { $("wMicRes").textContent = "❌ Kein Zugriff aufs Mikrofon – in Chrome beim Schloss-Symbol neben der Adresse erlauben."; }
+});
+$("wVoice").addEventListener("click", () => { unlockAudio(); speak("Hallo, ich bin Kira. Schön, dass ich bei euch in der Küche wohnen darf.", true); });
+$("wMore").addEventListener("click", () => { $("welcome").classList.remove("open"); openSettings(); });
+$("wGo").addEventListener("click", async () => {
+  const k = $("wKey").value.trim(), err = $("wErr");
+  if (!k.startsWith("sk-")) { err.textContent = "Bitte einen gültigen API-Key eingeben (beginnt mit sk-)."; return; }
+  err.textContent = "Prüfe den Zugang …"; $("wGo").disabled = true;
+  const old = S.key; S.key = k;
+  try { await fetchModels(); }
+  catch (e) {
+    S.key = old; $("wGo").disabled = false;
+    err.textContent = "❌ " + (e.message === "Failed to fetch" ? "Keine Verbindung zu Anthropic – WLAN prüfen." : e.message);
+    return;
+  }
+  S.location = $("wLoc").value.trim() || "Wien";
+  saveS(); applyAll();
+  $("welcome").classList.remove("open"); $("wGo").disabled = false; err.textContent = "";
+  chatInner.innerHTML = ""; curGroup = null;
+  showHome();
+  unlockAudio();
+  speak("Hallo, ich bin Kira! Tippe auf das Mikrofon oder eine Kachel, und los geht's.", true);
+});

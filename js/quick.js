@@ -23,10 +23,13 @@ function renderQuick() {
   if (p.kid) {
     for (const [k, m] of Object.entries(KID_MODES)) chip(m.label, () => setKidMode(k), kidMode === k);
     chip("🌤 Wetter", () => routeInput("Wie ist das Wetter?"));
+    chip("📻 Radio", radioPicker);
   } else {
     chip("🌤 Wetter", () => routeInput("Wie ist das Wetter?"));
     chip("🗓 Wochenplan", () => openDrawer("plan"));
     chip("📖 Rezepte", () => openDrawer("book"));
+    chip("🥫 Vorrat", () => openDrawer("pantry"));
+    chip("📻 Radio", radioPicker);
     chip("🔔 Erinnerungen", () => openDrawer("remind"));
   }
 }

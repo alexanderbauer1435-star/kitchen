@@ -99,6 +99,8 @@ function renderDashPlan() {
   const items = [0, 1].map(i => todayIso(i)).filter(d => plan[d]);
   p.hidden = !items.length; p.innerHTML = "";
   if (items.length) { p.appendChild(el("h3", null, "🍽 Essen")); const ul = el("ul"); items.forEach(d => ul.appendChild(el("li", null, dayName(d) + ": " + plan[d]))); p.appendChild(ul); }
+  const exp = pantryExpiring(1);
+  if (exp.length) { if (p.hidden) { p.hidden = false; } p.appendChild(el("h3", null, "⚠️ Läuft ab")); const ul2 = el("ul"); exp.slice(0, 3).forEach(i => ul2.appendChild(el("li", null, i.name + " · " + expiryText(i.expires)))); p.appendChild(ul2); }
   const rem = reminders.filter(x => !x.fired && x.at - Date.now() < 36 * 3600e3).slice(0, 3);
   r.hidden = !rem.length; r.innerHTML = "";
   if (rem.length) { r.appendChild(el("h3", null, "🔔 Erinnerungen")); const ul = el("ul"); rem.forEach(x => ul.appendChild(el("li", null, fmtWhen(x.at).replace(/^Heute /, "") + " · " + x.text))); r.appendChild(ul); }
@@ -128,12 +130,20 @@ function renderSide() {
   const rem = reminders.filter(x => !x.fired).slice(0, 3), sr = $("sReminders");
   sr.hidden = !rem.length; sr.innerHTML = "";
   if (rem.length) { sr.appendChild(el("h3", null, "🔔 Erinnerungen")); const ul = el("ul"); rem.forEach(x => ul.appendChild(el("li", null, fmtWhen(x.at) + " · " + x.text))); sr.appendChild(ul); }
+  // Läuft bald ab
+  const exp = pantryExpiring(2), se = $("sPantry");
+  se.hidden = !exp.length; se.innerHTML = "";
+  if (exp.length) { se.appendChild(el("h3", null, "⚠️ Läuft bald ab")); const ul = el("ul"); exp.slice(0, 5).forEach(i => ul.appendChild(el("li", null, i.name + " · " + expiryText(i.expires)))); se.appendChild(ul); }
+  // Radio
+  const sr2 = $("sRadio");
+  sr2.hidden = !radioNow; if (radioNow) { sr2.innerHTML = ""; sr2.append(el("h3", null, "📻 Radio"), el("div", null, radioNow.name + (radioEl.paused ? " · Pause" : " · läuft"))); }
   // Wochenplan
   const days = [0, 1, 2].map(i => todayIso(i)), sp = $("sPlan");
   sp.hidden = false; sp.innerHTML = "";
   sp.appendChild(el("h3", null, "🗓 Wochenplan"));
   const pul = el("ul");
-  days.forEach(d => pul.appendChild(el("li", null, dayName(d) + ": " + (plan[d] || "–"))));
+  if (days.some(d => plan[d])) days.forEach(d => pul.appendChild(el("li", null, dayName(d) + ": " + (plan[d] || "–"))));
+  else pul.appendChild(el("li", "sub", "Noch nichts geplant – tippen zum Planen"));
   sp.appendChild(pul);
   // Einkaufsliste
   const open = shop.filter(i => !i.done), ss = $("sShop");
@@ -148,6 +158,8 @@ function renderSide() {
 $("sShop").addEventListener("click", () => openDrawer("shop"));
 $("sPlan").addEventListener("click", () => openDrawer("plan"));
 $("sReminders").addEventListener("click", () => openDrawer("remind"));
+$("sPantry").addEventListener("click", () => openDrawer("pantry"));
+$("sRadio").addEventListener("click", () => radioToggle());
 $("sWeather").addEventListener("click", () => routeInput("Wie ist das Wetter?"));
 window.addEventListener("resize", () => { renderSide(); renderDashTimers(); });
 function renderDashShop() {
@@ -181,21 +193,7 @@ function inNight() {
 function applyNight() { $("dNight").style.opacity = inNight() ? "0.7" : "0"; }
 
 /* ---------------- Fotos (IndexedDB, bleiben auf dem Tablet) ---------------- */
-function photoDb() {
-  return new Promise((res, rej) => {
-    const r = indexedDB.open("kira", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("photos", { autoIncrement: true });
-    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-  });
-}
-async function photoTx(mode, fn) {
-  const db = await photoDb();
-  return new Promise((res, rej) => {
-    const tx = db.transaction("photos", mode), st = tx.objectStore("photos");
-    const out = fn(st);
-    tx.oncomplete = () => res(out && out.result !== undefined ? out.result : out); tx.onerror = () => rej(tx.error);
-  });
-}
+async function photoTx(mode, fn) { return idbReq("photos", mode, fn); }
 async function photoCount() { try { return await photoTx("readonly", st => st.count()); } catch (e) { return 0; } }
 async function photoAll() { try { return await photoTx("readonly", st => st.getAll()); } catch (e) { return []; } }
 async function photoClear() { try { await photoTx("readwrite", st => st.clear()); } catch (e) {} }

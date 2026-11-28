@@ -26,7 +26,7 @@ function resolveDate(x) {
 
 /* ================= Rezeptbuch ================= */
 let book = store.get("recipes", []);
-function bookSave() { store.set("recipes", book); renderBook(); renderRecipeStar(); }
+function bookSave() { store.set("recipes", book); renderBook(); renderRecipeStar();  if (typeof markDirty === "function") markDirty("recipes"); }
 function bookFind(title) {
   const q = norm(title || "");
   return book.find(r => norm(r.title) === q) || book.find(r => norm(r.title).includes(q) || (q.length > 3 && q.includes(norm(r.title))));
@@ -79,6 +79,7 @@ function planSave() {
   const keep = todayIso(-7);
   for (const k of Object.keys(plan)) if (k < keep || !plan[k]) delete plan[k];
   store.set("plan", plan); renderPlan(); renderSide(); renderDashPlan();
+  if (typeof markDirty === "function") markDirty("plan");
 }
 function toolMealPlan(input) {
   const entries = input.entries || [];
@@ -121,7 +122,7 @@ $("planToShop").addEventListener("click", () => {
 
 /* ================= Erinnerungen ================= */
 let reminders = store.get("reminders", []);   // [{ id, text, at, fired }]
-function remSave() { store.set("reminders", reminders); renderReminders(); renderSide(); }
+function remSave() { store.set("reminders", reminders); renderReminders(); renderSide(); if (typeof markDirty === "function") markDirty("reminders"); }
 function parseWhen(input) {
   if (input.in_minutes > 0) return Date.now() + Number(input.in_minutes) * 60000;
   if (input.datetime) {
@@ -187,7 +188,8 @@ function renderReminders() {
 
 /* Schubladen öffnen */
 function openDrawer(id) {
-  ["shop", "book", "plan", "remind"].forEach(d => $(d).classList.toggle("open", d === id));
+  ["shop", "book", "plan", "remind", "pantry"].forEach(d => $(d).classList.toggle("open", d === id));
   activity();
+  if (id === "pantry") renderPantry();
   if (id === "book") renderBook(); if (id === "plan") renderPlan(); if (id === "remind") renderReminders(); if (id === "shop") tdSync();
 }

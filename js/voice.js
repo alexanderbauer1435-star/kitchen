@@ -37,7 +37,7 @@ async function startListening() {
   rec = new SR();
   rec.lang = S.lang; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
   let finalText = "", lastErr = null;
-  rec.onstart = () => { listening = true; updateMic(); setStatus("🎤 Ich höre zu …"); };
+  rec.onstart = () => { listening = true; updateMic(); setStatus("🎤 Ich höre zu …"); radioDuck("listen", true); };
   rec.onresult = e => {
     let interim = "";
     for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -48,7 +48,7 @@ async function startListening() {
   };
   rec.onerror = e => { lastErr = e.error; };
   rec.onend = () => {
-    listening = false; rec = null; updateMic(); setPartial("");
+    listening = false; rec = null; updateMic(); setPartial(""); radioDuck("listen", false);
     const t = finalText.trim();
     if (t) routeInput(t);
     else setStatus(lastErr ? (STT_ERRORS[lastErr] || "Fehler: " + lastErr) : "Nichts verstanden – nochmal?");
@@ -105,6 +105,7 @@ function wakePause() {
 function renderWake() {
   const b = $("wakeBtn");
   b.classList.toggle("on", !!S.wakeEnabled && !wakeFatal);
+  $("wakeLbl").textContent = !S.wakeEnabled ? "Aus" : wakeFatal ? "Blockiert" : "„" + (S.wakeWord || "Kira") + "“";
   b.classList.toggle("hearing", !!wakeRec);
   b.title = S.wakeEnabled ? (wakeFatal ? "Aktivierungswort: Mikrofon blockiert" : "Aktivierungswort aktiv – tippen zum Ausschalten") : "Aktivierungswort aus – tippen zum Einschalten";
 }
@@ -126,7 +127,8 @@ function onWakeFinal(t) {
   const idx = words.findIndex(w => v.has(norm(w)));
   if (idx < 0) return;
   activity(); dashClose();
-  const rest = words.slice(idx + 1).join(" ").replace(/^[,.!?\s]+/, "");
+  let rest = words.slice(idx + 1).join(" ").replace(/^[,.!?\s]+/, "");
+  if (!rest && idx >= 2) rest = words.slice(0, idx).join(" ").replace(/^(hey|hallo|ok|okay)\s+/i, "");   // „Guten Morgen, Kira“
   wakeCapture = { parts: rest ? [rest] : [], timer: null };
   if (rest && rest.split(/\s+/).length >= 2) { armCapture(1300); setPartial(rest); }
   else { ackBeep(); setPartial("Ja? …"); setStatus("👂 Ich höre …"); armCapture(7000); }
@@ -186,14 +188,14 @@ function speechSession(force) {
   const on = (S.tts || force) && (("speechSynthesis" in window) || cloudReady());
   const useCloud = S.ttsProvider !== "device" && cloudReady();
   let chain = Promise.resolve(), any = false;
-  function begin() { if (!any) { any = true; wakePause(); speaking = true; updateMic(); } }
+  function begin() { if (!any) { any = true; wakePause(); speaking = true; updateMic(); radioDuck("speak", true); } }
   return {
     push(text) {
       if (!on || my !== speakToken) return;
       const clean = cleanForSpeech(text); if (!clean) return;
       begin();
       if (useCloud) {
-        const audio = cloudFetch(clean).catch(e => ({ err: e }));     // sofort laden, der Reihe nach abspielen
+        const audio = cloudFetchCached(clean).catch(e => ({ err: e }));     // sofort laden, der Reihe nach abspielen
         chain = chain.then(async () => {
           if (my !== speakToken) return;
           const a = await audio;
@@ -206,7 +208,7 @@ function speechSession(force) {
     },
     async end() {
       try { await chain; } catch (e) {}
-      if (my === speakToken && any) { speaking = false; updateMic(); }
+      if (my === speakToken && any) { speaking = false; updateMic(); radioDuck("speak", false); }
     },
     get alive() { return my === speakToken; }
   };
@@ -214,7 +216,7 @@ function speechSession(force) {
 async function speak(text, force) {
   if (!text) return;
   const s = speechSession(force);
-  s.push(text);
+  takeSentences(String(text), true).out.forEach(x => s.push(x));   // satzweise → schnellerer Start, Sätze landen im Cache
   await s.end();
 }
 function deviceSpeak(text, my) {
@@ -242,6 +244,71 @@ function deviceSpeak(text, my) {
 function cloudReady() {
   return (S.ttsProvider === "openai" && S.openaiKey) || (S.ttsProvider === "elevenlabs" && S.elevenKey && S.elevenVoice);
 }
+/* ---------------- Sprach-Cache & Verbrauch ---------------- */
+function ttsCacheKey(text) {
+  const v = S.ttsProvider === "openai" ? (S.openaiModel || "") + "|" + (S.openaiVoice || "") : elevenVoiceId(S.elevenVoice) + "|" + (S.elevenModel || "");
+  return [S.ttsProvider, v, rateFactor, text].join("|");
+}
+async function cloudFetchCached(text) {
+  const k = ttsCacheKey(text), cacheable = text.length <= 240;
+  if (cacheable) {
+    try {
+      const hit = await idbReq("tts", "readonly", st => st.get(k));
+      if (hit && hit.blob) {
+        recordTts(0, true); renderTtsUsage();
+        idbReq("tts", "readwrite", st => st.put(Object.assign(hit, { at: Date.now() }))).catch(() => {});
+        return hit.blob;
+      }
+    } catch (e) {}
+  }
+  const blob = await cloudFetch(text);
+  recordTts(text.length, false); renderTtsUsage();
+  if (S.ttsProvider === "elevenlabs") fetchElevenSub(false);
+  if (cacheable) idbReq("tts", "readwrite", st => st.put({ k, blob, at: Date.now() })).then(pruneTtsCache).catch(() => {});
+  return blob;
+}
+let ttsPruneCount = 0;
+async function pruneTtsCache() {
+  if (++ttsPruneCount % 20) return;
+  const all = await idbReq("tts", "readonly", st => st.getAll());
+  if (all.length <= 400) return;
+  all.sort((a, b) => a.at - b.at);
+  const del = all.slice(0, all.length - 400);
+  await idbReq("tts", "readwrite", st => { del.forEach(d => st.delete(d.k)); return null; });
+}
+async function clearTtsCache() { try { await idbReq("tts", "readwrite", st => st.clear()); } catch (e) {} }
+
+/* ElevenLabs-Guthaben direkt vom Anbieter */
+let elevenSub = { at: 0, data: null, err: null };
+async function fetchElevenSub(force) {
+  if (S.ttsProvider !== "elevenlabs" || !S.elevenKey) { renderTtsUsage(); return null; }
+  if (!force && Date.now() - elevenSub.at < 2 * 60000) return elevenSub.data;
+  elevenSub.at = Date.now();
+  try {
+    const r = await fetch("https://api.elevenlabs.io/v1/user/subscription", { headers: { "xi-api-key": S.elevenKey.trim() } });
+    if (!r.ok) throw new Error("HTTP " + r.status + (r.status === 401 ? " – dem Key fehlt die Berechtigung „User: Read“" : ""));
+    elevenSub.data = await r.json(); elevenSub.err = null;
+  } catch (e) { elevenSub.data = null; elevenSub.err = e.message; }
+  renderTtsUsage();
+  return elevenSub.data;
+}
+function renderTtsUsage() {
+  const box = $("uTts"); if (!box) return;
+  const cloud = S.ttsProvider !== "device" && cloudReady();
+  box.hidden = !cloud;
+  const d = elevenSub.data, t = usage.tts || { chars: 0, cached: 0 };
+  let short = fmtNum(t.chars) + " Zeichen", long = "Diesen Monat über KIRA: " + fmtNum(t.chars) + " Zeichen gesendet, " + fmtNum(t.cached) + "× aus dem Sprach-Cache (gratis).";
+  if (S.ttsProvider === "elevenlabs" && d && d.character_limit) {
+    const pct = Math.round(d.character_count / d.character_limit * 100);
+    short = fmtNum(d.character_count) + " / " + fmtNum(d.character_limit);
+    long = "ElevenLabs (" + (d.tier || "Plan") + "): " + fmtNum(d.character_count) + " von " + fmtNum(d.character_limit) + " Credits verbraucht (" + pct + " %)" +
+      (d.next_character_count_reset_unix ? ", neu ab " + new Date(d.next_character_count_reset_unix * 1000).toLocaleDateString("de-AT", { day: "numeric", month: "long" }) : "") + ". " + long;
+    box.classList.toggle("warn", pct >= 80);
+  } else if (S.ttsProvider === "elevenlabs" && elevenSub.err) long = "ElevenLabs-Guthaben nicht abrufbar (" + elevenSub.err + "). " + long;
+  $("uTtsVal").textContent = short;
+  const st = $("ttsUsage"); if (st) st.textContent = cloud ? long : "";
+}
+
 /* Voice-ID auch aus einem kopierten Link herausholen */
 function elevenVoiceId(v) {
   v = String(v || "").trim();
@@ -295,6 +362,7 @@ function stopSpeaking() {
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   if (currentAudio) { try { currentAudio.pause(); } catch (e) {} currentAudio = null; }
   speaking = false; updateMic();
+  if (typeof radioDuck === "function") radioDuck("speak", false);
 }
 
 /* Text in fertige Sätze zerlegen (für Vorlesen während des Streamings) */

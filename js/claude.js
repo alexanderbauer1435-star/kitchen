@@ -4,8 +4,10 @@
    ============================================================ */
 
 function apiHeaders() {
+  if (serverClaude()) return { "content-type": "application/json", "x-kira-token": S.serverToken, "anthropic-version": "2023-06-01" };
   return { "content-type": "application/json", "x-api-key": S.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" };
 }
+function claudeReady() { return !!S.key || serverClaude(); }
 async function apiError(r) {
   let msg = "HTTP " + r.status;
   try { const j = await r.json(); if (j.error && j.error.message) msg = j.error.message; } catch (e) {}
@@ -71,9 +73,21 @@ const T_HA_CTRL = { name: "smarthome_control",
     value: { type: "number", description: "Helligkeit/Lautstärke in % oder Temperatur in °C" } },
     required: ["entity_id", "action"] } };
 
+const T_RADIO = { name: "radio",
+  description: "Radio/Musik im Küchen-Lautsprecher: play (station = Sendername wie 'Ö3', 'FM4', 'Kronehit' oder eine Musikrichtung wie 'Jazz'), stop, pause, volume (0–100), list.",
+  input_schema: { type: "object", properties: {
+    action: { type: "string", enum: ["play", "stop", "pause", "volume", "list"] },
+    station: { type: "string" }, volume: { type: "number" } }, required: ["action"] } };
+const T_PANTRY = { name: "pantry",
+  description: "Vorrat der Familie (Kühlschrank, Tiefkühler, Vorratsschrank) mit Ablaufdaten. add: items [{name, quantity, location: kuehlschrank|tiefkuehler|vorrat, expires: YYYY-MM-DD}]; use/remove: items [{name}] (use = verbraucht; Grundvorrat landet dann automatisch auf der Einkaufsliste); list; expiring (days, Standard 3) = was bald abläuft.",
+  input_schema: { type: "object", properties: {
+    action: { type: "string", enum: ["add", "use", "remove", "list", "expiring"] },
+    items: { type: "array", items: { type: "object", properties: { name: { type: "string" }, quantity: { type: "string" }, location: { type: "string", enum: ["kuehlschrank", "tiefkuehler", "vorrat"] }, expires: { type: "string" } }, required: ["name"] } },
+    days: { type: "integer" } }, required: ["action"] } };
+
 let webSearchDisabled = false;
 function buildTools(p) {
-  const t = [T_WEATHER, T_TIMER, T_REMINDER, T_WEBSITE, T_SHOP, T_RECIPE, T_BOOK, T_PLAN];
+  const t = [T_WEATHER, T_TIMER, T_REMINDER, T_WEBSITE, T_SHOP, T_RECIPE, T_BOOK, T_PLAN, T_PANTRY, T_RADIO];
   if (p.ha && haReady()) t.push(T_HA_FIND, T_HA_CTRL);
   if (p.web && S.webSearch && !webSearchDisabled) {
     t.push({ type: "web_search_20250305", name: "web_search", max_uses: 3,
@@ -91,6 +105,8 @@ async function runTool(name, input) {
     case "show_recipe": return toolRecipe(input);
     case "recipe_book": return toolRecipeBook(input);
     case "meal_plan": return toolMealPlan(input);
+    case "radio": return toolRadio(input);
+    case "pantry": return toolPantry(input);
     case "smarthome_find": return toolHaFind(input);
     case "smarthome_control": return toolHaControl(input);
   }
@@ -98,7 +114,7 @@ async function runTool(name, input) {
 }
 const TOOL_STATUS = { get_weather: "Hole das Wetter …", timer: "Stelle den Timer …", reminder: "Speichere die Erinnerung …", open_website: "Bereite den Link vor …",
   shopping_list: "Aktualisiere die Einkaufsliste …", show_recipe: "Öffne den Koch-Modus …", recipe_book: "Schaue ins Rezeptbuch …", meal_plan: "Aktualisiere den Wochenplan …",
-  smarthome_find: "Suche Geräte …", smarthome_control: "Schalte …" };
+  smarthome_find: "Suche Geräte …", smarthome_control: "Schalte …", radio: "Stelle das Radio ein …", pantry: "Schaue in den Vorrat …" };
 
 /* System-Prompt: bleibt innerhalb eines Tages gleich → wird zwischengespeichert (Prompt Caching).
    Uhrzeit, Koch-Schritt usw. kommen pro Frage als Kontext in die Nachricht. */
@@ -114,6 +130,8 @@ Werkzeuge:
 - Einkaufsliste: shopping_list, danach kurz bestätigen.
 - Kochen/Backen/Rezepte: show_recipe mit vollständigem Rezept; danach nur kurz sagen, dass der Koch-Modus offen ist. Gespeicherte Lieblingsrezepte: recipe_book.
 - Essensplanung für die Woche: meal_plan.
+- Vorrat und Ablaufdaten: pantry. „Was muss weg?“ → pantry expiring, dann passende Gerichte vorschlagen. Fotos vom Einkauf → erkannte Lebensmittel mit geschätztem oder lesbarem Ablaufdatum per pantry add eintragen.
+- Radio oder Musik: radio.
 - Fotos von Kühlschrank oder Zutaten: erkannte Zutaten kurz nennen und 2–3 passende Gerichte vorschlagen; auf Wunsch show_recipe.
 - Etwas im Browser ansehen: open_website.`;
   if (p.ha && haReady()) s += "\n- Smart Home: erst smarthome_find, dann smarthome_control. Nur schalten, was ausdrücklich gewünscht ist.";
@@ -130,6 +148,9 @@ function turnContext() {
   const running = [...timers.values()].filter(t => !t.done);
   if (running.length) parts.push("Laufende Timer: " + running.map(t => t.label + " (noch " + spokenTime(Math.ceil((t.end - Date.now()) / 1000)) + ")").join(", "));
   if (plan[todayIso()]) parts.push("Heute geplant: " + plan[todayIso()]);
+  const exp = pantryExpiring(2);
+  if (exp.length) parts.push("Läuft bald ab: " + exp.slice(0, 5).map(i => i.name + " (" + expiryText(i.expires) + ")").join(", "));
+  if (radioNow && !radioEl.paused) parts.push("Radio läuft: " + radioNow.name);
   return "<kontext>" + parts.join(" · ") + "</kontext>";
 }
 
@@ -150,7 +171,7 @@ async function streamClaude(model, p, messages, h) {
     tools: buildTools(p),
     messages: withCachePoint(messages)
   };
-  const r = await fetch(API + "/messages", { method: "POST", headers: apiHeaders(), body: JSON.stringify(body) });
+  const r = await fetch(apiBase() + "/messages", { method: "POST", headers: apiHeaders(), body: JSON.stringify(body) });
   if (!r.ok) throw await apiError(r);
   const reader = r.body.getReader(), dec = new TextDecoder();
   const blocks = [], json = {}, msg = { usage: {}, stop_reason: null };
@@ -210,7 +231,11 @@ async function routeInput(text) {
   activity(); dashClose();
   if (recipe && text.trim().split(/\s+/).length <= 6 && recipeCommand(text)) { newGroup(); add("user", text); return; }
   const n = norm(text);
-  if (/^(stopp?|stop|ruhe|sei still|halt|danke das wars|danke das ist alles)$/.test(n)) { stopSpeaking(); stopAlarm(); setStatus("Okay."); return; }
+  if (/^(stopp?|stop|ruhe|sei still|halt|danke das wars|danke das ist alles)$/.test(n)) {
+    const wasSpeaking = speaking; stopSpeaking(); stopAlarm();
+    if (!wasSpeaking && radioIsOn()) radioStop();
+    setStatus("Okay."); return;
+  }
   if (!busy) {
     try { if (await tryLocalCommand(text)) return; } catch (e) { console.warn(e); }
   }
@@ -219,7 +244,7 @@ async function routeInput(text) {
 
 async function handleInput(text, image) {
   if (busy) return;
-  if (!S.key) { addSystem("Bitte zuerst den API-Key in den Einstellungen eintragen."); openSettings(); return; }
+  if (!claudeReady()) { addSystem("Bitte zuerst den API-Key in den Einstellungen eintragen."); openSettings(); return; }
   stopListening(); stopSpeaking(); wakePause();
 
   const p = profile();
@@ -351,14 +376,14 @@ $("photoInput").addEventListener("change", async e => {
   try {
     const blob = await resizeImage(f, 1280, 0.8);
     const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
-    const text = $("textInput").value.trim(); $("textInput").value = "";
+    const text = $("textInput").value.trim() || pendingPhotoPrompt || ""; $("textInput").value = ""; pendingPhotoPrompt = null;
     handleInput(text || (kidMode === "homework" ? "Hier ist meine Hausaufgabe. Hilf mir bitte beim ersten Schritt." : ""), { data, preview: URL.createObjectURL(blob) });
   } catch (err) { add("error", "⚠️ " + err.message); }
 });
 
 /* ---------------- Modelle ---------------- */
 async function fetchModels() {
-  const r = await fetch(API + "/models?limit=100", { headers: apiHeaders() });
+  const r = await fetch(apiBase() + "/models?limit=100", { headers: apiHeaders() });
   if (!r.ok) throw await apiError(r);
   const j = await r.json(), found = {};
   for (const m of (j.data || [])) if (!MODELS[m.id]) found[m.id] = { label: (m.display_name || m.id) + " – ohne Preisangabe", short: m.display_name || m.id, in: null, out: null };

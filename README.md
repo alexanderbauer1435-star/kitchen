@@ -31,6 +31,14 @@ Reine Web-App ohne Server: läuft über GitHub Pages, Schlüssel bleiben nur im 
 | 🔔 Erinnerungen | „Erinnere mich um 17 Uhr an …“ mit Alarm und Ansage |
 | 🧒 Kinder-Extras | Hausaufgabenhilfe (auch per Foto), Quiz, Gute-Nacht-Geschichte |
 | 📷 Bewegungsmelder | Frontkamera weckt das Dashboard aus dem Schlafmodus (nur lokal ausgewertet) |
+| 🏠 Startseite | Große Kacheln für Wetter, Timer, Einkauf, Kochen, Wochenplan, Vorrat, Radio, Erinnerungen, Tagesüberblick |
+| ✨ Erster Start | Geführte Einrichtung in 3 Schritten (Key, Ort, Mikrofon & Stimme) |
+| 📻 Radio | Ö3, FM4, Ö1, Radio Wien/NÖ/Kärnten, Kronehit, Arabella oder jede Musikrichtung – wird leiser, wenn KIRA spricht |
+| ☀️ Morgen-Briefing | Zur eingestellten Zeit (optional erst bei Bewegung): Wetter, Erinnerungen, Essen, Ablaufendes, Einkauf – gratis; optional Nachrichten und Radio |
+| 🥫 Vorrat | Kühlschrank/Tiefkühler/Vorrat mit Ablaufdatum, Einkauf per Foto erfassen, „Was muss weg?“, Grundvorrat → Einkaufsliste |
+| 🔊 Stimmen-Zähler | ElevenLabs-Credits live, Sprach-Cache spart Credits bei wiederkehrenden Sätzen |
+| 💾 Sicherung | Alles als Datei sichern und wiederherstellen |
+| 🖧 Eigener Server | Optional: Anthropic-Key nur am Server, Listen-Sync zwischen Geräten |
 
 ## Einrichtung
 
@@ -53,6 +61,20 @@ Reine Web-App ohne Server: läuft über GitHub Pages, Schlüssel bleiben nur im 
   - ElevenLabs: Konto auf elevenlabs.io → Profil/Einstellungen → *API Keys* → Key erstellen (Berechtigung Text to Speech). Stimme unter *Voices* wählen → Voice-ID kopieren. Der Gratis-Plan enthält 10.000 Credits pro Monat (privat nutzbar, ca. 1 Credit je Zeichen), Starter ab etwa $5–6/Monat für 30.000.
 - **Kalender im Ruhemodus:** Google Kalender → Einstellungen → Kalender → „Kalender integrieren“ → Einbettungs-Link.
 
+## Eigener Server (optional, Cloudflare Worker, kostenlos)
+
+Damit liegt der Anthropic-Key nicht mehr am Tablet, und Einkaufsliste, Wochenplan, Rezepte, Erinnerungen und Vorrat werden zwischen Tablet, Handys usw. abgeglichen.
+
+1. Kostenloses Konto auf cloudflare.com → **Workers & Pages → Create → Worker** (Name z. B. `kira`) → **Edit code** → Inhalt von `server/worker.js` einfügen → **Deploy**.
+2. **Storage & Databases → KV → Create namespace** (Name `kira-sync`). Im Worker unter **Settings → Bindings → KV namespace**: Variable `KIRA` → diesen Namespace.
+3. Im Worker unter **Settings → Variables and Secrets**:
+   - Secret `ANTHROPIC_API_KEY` = dein Anthropic-Key
+   - Secret `KIRA_TOKEN` = ein langes Zufallspasswort (z. B. 32 Zeichen)
+   - Text `ALLOWED_ORIGIN` = `https://alexanderbauer1435-star.github.io`
+   - optional `MAX_TOKENS` (z. B. `2048`) und `ALLOWED_MODELS` (z. B. `claude-haiku-5-5,claude-sonnet-5-5`)
+4. In KIRA: ⚙️ → **Sicherung & eigener Server** → Adresse `https://kira.<dein-name>.workers.dev` und Token eintragen → **Server testen** → Schalter setzen → Speichern. Den API-Key im Feld „Anthropic API-Key“ kannst du dann leeren.
+5. Auf weiteren Geräten (z. B. Handy) KIRA öffnen und dieselbe Server-Adresse + Token eintragen.
+
 ## Sicherheit
 
 - API-Keys liegen nur im `localStorage` dieses Browsers und gehen direkt an den jeweiligen Anbieter.
@@ -73,6 +95,12 @@ js/planner.js         Rezeptbuch, Wochenplan, Erinnerungen
 js/commands.js        Schnellbefehle ohne KI
 js/motion.js          Bewegungsmelder (Kamera, nur lokal)
 js/quick.js           Schnellwahl-Leiste, Kinder-Modi, Ansicht
+js/home.js            Startseite (Kacheln), Willkommen beim ersten Start
+js/radio.js           Radio mit automatischem Leiserdrehen
+js/briefing.js        Morgen-Briefing
+js/pantry.js          Vorrat mit Ablaufdaten
+js/backup.js          Sicherung, Sync über eigenen Server
+server/worker.js      Cloudflare Worker: Claude-Weiterleitung + Sync
 js/shopping.js        Einkaufsliste + Todoist
 js/dashboard.js       Ruhemodus, Fotos (IndexedDB)
 js/claude.js          Claude-API, Werkzeuge, Gesprächsablauf

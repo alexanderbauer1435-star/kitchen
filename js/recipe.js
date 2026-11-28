@@ -21,7 +21,7 @@ function toolRecipe(input) {
   };
   recipe.servings = recipe.baseServings;
   recipe.speakFirst = true;
-  $("recipeBtn").disabled = false;
+  $("recipeWrap").hidden = false;
   recipeOpen();
   return { geoeffnet: true, schritte: steps.length, hinweis: "Der Koch-Modus ist offen und liest Schritt 1 gleich selbst vor. Sag nur kurz, dass es losgeht – den Schritt nicht wiederholen." };
 }
@@ -32,7 +32,7 @@ function recipeOpen() {
   renderRecipe();
 }
 function recipeMinimize() { $("recipe").classList.remove("open"); }
-function recipeClose() { recipe = null; $("recipe").classList.remove("open"); $("recipeBtn").disabled = true; }
+function recipeClose() { recipe = null; $("recipe").classList.remove("open"); $("recipeWrap").hidden = true; }
 
 function fmtAmount(x) {
   if (x == null || isNaN(x)) return "";

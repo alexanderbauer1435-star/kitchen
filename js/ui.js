@@ -14,7 +14,7 @@ function el(tag, cls, text) {
 }
 /* Jede Frage + Antwort bildet eine Gruppe – die Großanzeige zeigt nur die letzte */
 let curGroup = null;
-function newGroup() { curGroup = el("div", "turn"); chatInner.appendChild(curGroup); return curGroup; }
+function newGroup() { document.body.classList.remove("at-home"); curGroup = el("div", "turn"); chatInner.appendChild(curGroup); return curGroup; }
 function group() { if (!curGroup || !curGroup.isConnected) newGroup(); return curGroup; }
 function add(type, text) { const d = el("div", "msg " + type, text); group().appendChild(d); scrollDown(); return d; }
 function addEl(node) { group().appendChild(node); scrollDown(); return node; }
@@ -79,4 +79,32 @@ function qrNode(text) {
     wrap.appendChild(el("p", "note", "Die Liste ist zu lang für einen QR-Code. Bitte „Teilen“ verwenden."));
   }
   return wrap;
+}
+
+/* Gemeinsame lokale Datenbank (Fotos, Sprach-Cache) */
+let kiraDbP = null;
+function kiraDb() {
+  if (!kiraDbP) kiraDbP = new Promise((res, rej) => {
+    const r = indexedDB.open("kira", 2);
+    r.onupgradeneeded = () => {
+      const db = r.result;
+      if (!db.objectStoreNames.contains("photos")) db.createObjectStore("photos", { autoIncrement: true });
+      if (!db.objectStoreNames.contains("tts")) db.createObjectStore("tts", { keyPath: "k" });
+    };
+    r.onsuccess = () => res(r.result); r.onerror = () => { kiraDbP = null; rej(r.error); };
+  });
+  return kiraDbP;
+}
+function idbReq(storeName, mode, fn) {
+  return kiraDb().then(db => new Promise((res, rej) => {
+    const tx = db.transaction(storeName, mode), req = fn(tx.objectStore(storeName));
+    tx.oncomplete = () => res(req && req.result !== undefined ? req.result : undefined);
+    tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+  }));
+}
+/* Datei herunterladen (z. B. Sicherung) */
+function downloadFile(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type: type || "application/json" }));
+  const a = el("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
