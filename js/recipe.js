@@ -77,10 +77,11 @@ function sayStep() {
 }
 function recipeNext() {
   if (!recipe) return;
+  if (!recipeIsOpen()) recipeOpen();
   if (recipe.step >= recipe.steps.length - 1) { speak("Fertig! Guten Appetit."); recipeClose(); return; }
   recipe.step++; renderRecipe(); sayStep();
 }
-function recipePrev() { if (!recipe || recipe.step === 0) return; recipe.step--; renderRecipe(); sayStep(); }
+function recipePrev() { if (!recipe || recipe.step === 0) return; if (!recipeIsOpen()) recipeOpen(); recipe.step--; renderRecipe(); sayStep(); }
 function recipeServings(n) {
   if (!recipe) return;
   recipe.servings = Math.max(1, Math.min(50, n)); renderRecipe();
@@ -127,7 +128,7 @@ $("rLess").addEventListener("click", () => { activity(); recipe && recipeServing
 $("rMore").addEventListener("click", () => { activity(); recipe && recipeServings(recipe.servings + 1); });
 $("rTimer").addEventListener("click", () => { activity(); unlockAudio(); recipeTimer(); });
 $("rMin").addEventListener("click", recipeMinimize);
-$("rMic").addEventListener("click", () => { unlockAudio(); activity(); if (listening) stopListening(); else startListening(); });
+$("rMic").addEventListener("click", () => { unlockAudio(); activity(); if (listening) stopListening(); else if (wakeCapture) armCapture(10); else startListening(); });
 $("rClose").addEventListener("click", async () => { if (await confirmDialog("Koch-Modus beenden?", "Das Rezept wird geschlossen.", "Beenden")) recipeClose(); });
 $("recipeBtn").addEventListener("click", recipeOpen);
 $("rToShop").addEventListener("click", () => {

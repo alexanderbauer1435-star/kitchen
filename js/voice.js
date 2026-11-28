@@ -9,11 +9,12 @@ let listening = false, busy = false, speaking = false;
 function updateMic() {
   const b = $("micBtn");
   b.className = "";
-  if (listening) { b.classList.add("listening"); b.textContent = "⏹"; }
+  const hearing = listening || !!wakeCapture;
+  if (hearing) { b.classList.add("listening"); b.textContent = "⏹"; }
   else if (busy) { b.classList.add("busy"); b.textContent = "⏳"; }
   else if (speaking) { b.classList.add("speaking"); b.textContent = "🔊"; }
   else b.textContent = "🎤";
-  const rm = $("rMic"); if (rm) { rm.classList.toggle("listening", listening); rm.textContent = listening ? "⏹" : "🎤"; }
+  const rm = $("rMic"); if (rm) { rm.classList.toggle("listening", hearing); rm.textContent = hearing ? "⏹" : "🎤"; }
 }
 
 const STT_ERRORS = {
@@ -26,14 +27,16 @@ const STT_ERRORS = {
 };
 
 /* ---------------- Einmal zuhören (Mikrofon-Knopf) ---------------- */
-let rec = null;
-async function startListening() {
+let rec = null, recWatchdog = null;
+function startListening() {
   if (!SR) { setStatus("Spracherkennung nicht verfügbar – bitte Chrome verwenden oder tippen."); return; }
-  if (busy || listening) return;
+  if (busy) { setStatus("⏳ Moment, ich antworte noch …"); return; }
+  if (listening) return;
   stopSpeaking();
   unlockAudio();
-  if (wakeRec) { wakePause(); await sleep(250); }
   activity();
+  // Läuft schon die „Hey Kira“-Erkennung, einfach diese zum Zuhören nutzen (kein Neustart, keine Lücke)
+  if (wakeRec) { wakeListenNow(); return; }
   rec = new SR();
   rec.lang = S.lang; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
   let finalText = "", lastErr = null;
@@ -48,13 +51,19 @@ async function startListening() {
   };
   rec.onerror = e => { lastErr = e.error; };
   rec.onend = () => {
+    clearTimeout(recWatchdog);
     listening = false; rec = null; updateMic(); setPartial(""); radioDuck("listen", false);
+    setTimeout(wakeStart, 400);
     const t = finalText.trim();
     if (t) routeInput(t);
     else setStatus(lastErr ? (STT_ERRORS[lastErr] || "Fehler: " + lastErr) : "Nichts verstanden – nochmal?");
   };
-  try { rec.start(); listening = true; updateMic(); }
-  catch (e) { listening = false; updateMic(); setStatus("Mikrofon konnte nicht starten: " + e.message); }
+  try {
+    rec.start(); listening = true; updateMic();
+    // Sicherheitsnetz: manche Android-Versionen melden das Ende nie
+    const mine = rec;
+    recWatchdog = setTimeout(() => { if (rec === mine && listening) { try { mine.abort(); } catch (e) {} setTimeout(() => { if (rec === mine) mine.onend && mine.onend(); }, 600); } }, 15000);
+  } catch (e) { rec = null; listening = false; updateMic(); setStatus("Mikrofon konnte nicht starten: " + e.message); }
 }
 function stopListening() { if (rec && listening) { try { rec.stop(); } catch (e) {} } }
 
@@ -64,8 +73,17 @@ let wakeRec = null, wakeCapture = null, wakeErrors = 0, wakeBlockedUntil = 0, wa
 function wakeVariants() {
   const w = norm(S.wakeWord || "Kira");
   const v = new Set([w]);
-  if (w === "kira") ["kyra", "kiera", "keira", "kirra", "kiara", "kiro", "kia"].forEach(x => v.add(x));
+  if (w === "kira") ["kyra", "kiera", "keira", "kirra", "kiara", "kiro", "kia", "kirah", "khira", "chira", "kiraa"].forEach(x => v.add(x));
   return v;
+}
+/* Erkennt auch zusammengezogene Formen wie „Heikira“, „HeyKira“, „Kiras“ */
+function isWakeWord(word) {
+  const n = norm(word), v = wakeVariants();
+  if (v.has(n)) return true;
+  const base = norm(S.wakeWord || "Kira");
+  if (n.length <= base.length + 4 && (n.endsWith(base) && /^(hey|hei|hi|he|ei|ok)/.test(n))) return true;
+  if (n === base + "s" || n === base + "n") return true;
+  return false;
 }
 function norm(s) { return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ß ]/g, "").trim(); }
 
@@ -93,14 +111,22 @@ function wakeStart() {
     if (err && err !== "no-speech" && err !== "aborted") { wakeErrors++; wakeBlockedUntil = Date.now() + Math.min(30000, 2000 * wakeErrors); }
     else wakeErrors = 0;
     renderWake();
+    if (err !== "aborted") setTimeout(wakeStart, wakeCapture ? 30 : 250);   // Android beendet nach jedem Satz – sofort weiter zuhören
   };
   try { r.start(); wakeRec = r; renderWake(); } catch (e) { wakeBlockedUntil = Date.now() + 3000; }
 }
 function wakePause() {
   const r = wakeRec; wakeRec = null;
   if (r) { r.onresult = null; try { r.abort(); } catch (e) {} }
-  if (wakeCapture) { clearTimeout(wakeCapture.timer); wakeCapture = null; }
+  if (wakeCapture) { clearTimeout(wakeCapture.timer); wakeCapture = null; updateMic(); }
   renderWake();
+}
+/* Mikrofon-Knopf, während „Hey Kira“ aktiv ist: gleich zuhören, ohne Aktivierungswort */
+function wakeListenNow() {
+  dashClose();
+  wakeCapture = { parts: [], timer: null };
+  ackBeep(); setPartial("Ja? …"); setStatus("🎤 Ich höre zu …");
+  armCapture(8000); updateMic();
 }
 function renderWake() {
   const b = $("wakeBtn");
@@ -114,8 +140,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) wakeP
 
 function onWakeInterim(t) {
   if (wakeCapture) { setPartial((wakeCapture.parts.join(" ") + " " + t).trim()); return; }
-  const words = norm(t).split(/\s+/), v = wakeVariants();
-  if (words.some(w => v.has(w))) { setPartial("👂 …"); }
+  if (t.trim().split(/\s+/).some(isWakeWord)) { setPartial("👂 …"); }
 }
 function onWakeFinal(t) {
   if (wakeCapture) { wakeCapture.parts.push(t.trim()); armCapture(1300); setPartial(wakeCapture.parts.join(" ")); return; }
@@ -123,13 +148,13 @@ function onWakeFinal(t) {
   // Im Koch-Modus: kurze Befehle ohne Aktivierungswort
   if (recipeIsOpen() && t.trim().split(/\s+/).length <= 5 && recipeCommand(t)) { activity(); return; }
 
-  const words = t.trim().split(/\s+/), v = wakeVariants();
-  const idx = words.findIndex(w => v.has(norm(w)));
+  const words = t.trim().split(/\s+/);
+  const idx = words.findIndex(isWakeWord);
   if (idx < 0) return;
   activity(); dashClose();
   let rest = words.slice(idx + 1).join(" ").replace(/^[,.!?\s]+/, "");
   if (!rest && idx >= 2) rest = words.slice(0, idx).join(" ").replace(/^(hey|hallo|ok|okay)\s+/i, "");   // „Guten Morgen, Kira“
-  wakeCapture = { parts: rest ? [rest] : [], timer: null };
+  wakeCapture = { parts: rest ? [rest] : [], timer: null }; updateMic();
   if (rest && rest.split(/\s+/).length >= 2) { armCapture(1300); setPartial(rest); }
   else { ackBeep(); setPartial("Ja? …"); setStatus("👂 Ich höre …"); armCapture(7000); }
 }
@@ -138,7 +163,7 @@ function armCapture(ms) {
   clearTimeout(wakeCapture.timer);
   wakeCapture.timer = setTimeout(() => {
     const text = wakeCapture ? wakeCapture.parts.join(" ").trim() : "";
-    wakeCapture = null; setPartial("");
+    wakeCapture = null; setPartial(""); updateMic();
     if (text) routeInput(text); else setStatus("Tippe auf das Mikrofon oder sag „" + (S.wakeWord || "Kira") + "“");
   }, ms);
 }
@@ -208,7 +233,7 @@ function speechSession(force) {
     },
     async end() {
       try { await chain; } catch (e) {}
-      if (my === speakToken && any) { speaking = false; updateMic(); radioDuck("speak", false); }
+      if (my === speakToken && any) { speaking = false; updateMic(); radioDuck("speak", false); setTimeout(wakeStart, 250); }
     },
     get alive() { return my === speakToken; }
   };

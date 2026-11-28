@@ -23,17 +23,39 @@ document.addEventListener("pointerdown", applyWakeLock, { once: true });
 $("micBtn").addEventListener("click", () => {
   unlockAudio(); activity();
   if (listening) return stopListening();
+  if (wakeCapture) return armCapture(10);          // erneut tippen = fertig gesprochen
   if (speaking) stopSpeaking();
   startListening();
 });
 $("stopBtn").addEventListener("click", () => {
   stopListening(); stopSpeaking(); stopAlarm();
-  if (wakeCapture) { clearTimeout(wakeCapture.timer); wakeCapture = null; setPartial(""); }
+  if (wakeCapture) { clearTimeout(wakeCapture.timer); wakeCapture = null; setPartial(""); updateMic(); }
   setStatus("Gestoppt.");
 });
 function sendText() { const i = $("textInput"); const t = i.value.trim(); if (!t) return; i.value = ""; unlockAudio(); routeInput(t); }
 $("sendBtn").addEventListener("click", sendText);
 $("textInput").addEventListener("keydown", e => { if (e.key === "Enter") sendText(); });
+
+/* Chrome erlaubt Ton und Sprachausgabe erst nach der ersten Berührung.
+   An der Wand sieht man das sonst nicht – daher ein deutlicher Hinweis. */
+let audioArmed = !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
+function armAudio() {
+  if (audioArmed) return;
+  audioArmed = true;
+  unlockAudio();
+  try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
+  const b = $("tapHint"); if (b) setTimeout(() => b.remove(), 450);   // erst nach dem Tipp entfernen, damit nichts verrutscht
+}
+document.addEventListener("pointerdown", armAudio, { capture: true });
+if (!audioArmed && claudeReady()) {
+  const hint = el("div", "tap-hint"); hint.id = "tapHint";
+  hint.textContent = "👆 Einmal auf den Bildschirm tippen, damit KIRA sprechen und zuhören darf";
+  $("alerts").appendChild(hint);
+}
+let lastFatalRetry = 0;
+document.addEventListener("pointerdown", () => {
+  if (S.wakeEnabled && wakeFatal && Date.now() - lastFatalRetry > 10000) { lastFatalRetry = Date.now(); wakeFatal = false; wakeBlockedUntil = 0; wakeStart(); }
+}, { capture: true });
 
 /* Als App installierbar (Startbildschirm) */
 if ("serviceWorker" in navigator && location.protocol === "https:") {

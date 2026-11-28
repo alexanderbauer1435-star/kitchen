@@ -83,14 +83,24 @@ function renderDashTimers() {
   if (dashIsOpen()) targets.push($("dTimers"));
   if (sideVisible()) targets.push($("sTimers"));
   for (const box of targets) {
-    box.innerHTML = "";
-    for (const [id, t] of timers) {
-      const n = el("div", "timer" + (t.done ? " ringing" : ""));
-      const x = el("button", null, "✕"); x.title = "Timer beenden";
-      x.addEventListener("click", ev => { ev.stopPropagation(); removeTimer(id); });
-      if (t.done) n.addEventListener("click", ev => { ev.stopPropagation(); removeTimer(id); });
-      n.append(el("span", "tl", "⏲ " + t.label), el("span", "tt", t.done ? "Fertig!" : fmtTime(Math.max(0, Math.ceil((t.end - Date.now()) / 1000)))), x);
-      box.appendChild(n);
+    // Nur neu aufbauen, wenn sich Timer oder ihr Zustand ändern – sonst nur die Zeit aktualisieren,
+    // damit Fingertipps auf ✕ nicht verloren gehen.
+    const key = [...timers].map(([id, t]) => id + (t.done ? "d" : "")).join(",");
+    if (box.dataset.key !== key) {
+      box.dataset.key = key; box.innerHTML = "";
+      for (const [id, t] of timers) {
+        const n = el("div", "timer" + (t.done ? " ringing" : "")); n.dataset.id = id;
+        const x = el("button", null, "✕"); x.title = "Timer beenden";
+        x.addEventListener("click", ev => { ev.stopPropagation(); removeTimer(id); });
+        if (t.done) n.addEventListener("click", ev => { ev.stopPropagation(); removeTimer(id); });
+        n.append(el("span", "tl", "⏲ " + t.label), el("span", "tt", ""), x);
+        box.appendChild(n);
+      }
+    }
+    for (const n of box.children) {
+      const t = timers.get(Number(n.dataset.id)); if (!t) continue;
+      const txt = t.done ? "Fertig!" : fmtTime(Math.max(0, Math.ceil((t.end - Date.now()) / 1000)));
+      const tt = n.querySelector(".tt"); if (tt.textContent !== txt) tt.textContent = txt;
     }
   }
 }
