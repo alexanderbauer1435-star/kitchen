@@ -63,11 +63,20 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 }
 
 /* Start */
-applyAll();
-renderShop();
-if (S.todoistToken) tdSync(false);
-if (location.protocol === "file:") addSystem( "Hinweis: Als lokale Datei geöffnet – Mikrofon, Aktivierungswort und „Bildschirm an“ funktionieren nur über die https-Adresse (GitHub Pages).");
-if (!SR) addSystem( "Spracherkennung wird in diesem Browser nicht unterstützt – bitte Chrome verwenden. Tippen geht trotzdem.");
-if (!claudeReady()) showWelcome();
-showHome();
-setStatus(idleStatus());
+async function start() {
+  applyAll();
+  renderShop();
+  if (S.todoistToken) tdSync(false);
+  if (location.protocol === "file:") addSystem( "Hinweis: Als lokale Datei geöffnet – Mikrofon, Aktivierungswort und „Bildschirm an“ funktionieren nur über die https-Adresse (GitHub Pages).");
+  if (!SR) addSystem( "Spracherkennung wird in diesem Browser nicht unterstützt – bitte Chrome verwenden. Tippen geht trotzdem.");
+  if (/^#setup=/.test(location.hash)) { try { if (await phoneSetupFromHash()) applyAll(); } catch (e) { console.warn(e); } }
+  calHandleReturn();
+  if (!claudeReady()) showWelcome();
+  showHome();
+  setStatus(idleStatus());
+  ntfyRestart(); renderNotes();
+  if (calReady()) calLoad(false);
+  const shared = sharedRecipeFromUrl();
+  if (shared && claudeReady()) setTimeout(() => importRecipeLink(shared), 700);
+}
+start();

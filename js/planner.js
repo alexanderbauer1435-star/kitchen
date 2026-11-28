@@ -45,6 +45,17 @@ function bookOpen(r) {
 function toolRecipeBook(input) {
   switch (input.action) {
     case "save_current": { const r = bookSaveCurrent(); return r ? { gespeichert: r.title } : { fehler: "Gerade ist kein Rezept offen." }; }
+    case "save": {
+      const x = input.recipe || {};
+      if (!x.title || !Array.isArray(x.ingredients) || !Array.isArray(x.steps) || !x.steps.length) return { fehler: "Rezept unvollständig (title, ingredients, steps nötig)" };
+      const r = { id: shopId(), title: String(x.title).slice(0, 120), servings: Math.max(1, Math.round(x.servings || 4)),
+        ingredients: x.ingredients.filter(i => i && i.name).map(i => ({ amount: typeof i.amount === "number" ? i.amount : null, unit: i.unit || "", name: String(i.name) })),
+        steps: x.steps.filter(st => st && st.text).map(st => ({ text: String(st.text), timer_minutes: st.timer_minutes || undefined })),
+        source: x.source || "", saved: Date.now() };
+      const existed = book.some(b => norm(b.title) === norm(r.title));
+      book = book.filter(b => norm(b.title) !== norm(r.title)); book.unshift(r); bookSave();
+      return { gespeichert: r.title, portionen: r.servings, zutaten: r.ingredients.length, schritte: r.steps.length, ersetzt: existed || undefined };
+    }
     case "open": { const r = bookFind(input.title); if (!r) return { fehler: "Nicht im Rezeptbuch: " + input.title, vorhanden: book.map(b => b.title) }; bookOpen(r); return { geoeffnet: r.title, hinweis: "Koch-Modus ist offen. Kurz bestätigen." }; }
     case "delete": { const r = bookFind(input.title); if (!r) return { fehler: "Nicht gefunden" }; book = book.filter(b => b !== r); bookSave(); return { geloescht: r.title }; }
     default: return { rezepte: book.map(b => ({ titel: b.title, portionen: b.servings })) };
@@ -118,6 +129,58 @@ $("planToShop").addEventListener("click", () => {
     .map(r => r.title + " (" + r.servings + " Portionen): " + r.ingredients.map(i => [i.amount, i.unit, i.name].filter(x => x != null && x !== "").join(" ")).join(", "));
   handleInput("Setz bitte alle Zutaten für unseren Wochenplan auf die Einkaufsliste. Fasse gleiche Zutaten zusammen, Grundzutaten wie Salz, Pfeffer und Öl weglassen, und nichts doppelt, was schon draufsteht. Plan: " +
     items.join("; ") + (favs.length ? ". Gespeicherte Rezepte: " + favs.join(" | ") : ". Für die übrigen Gerichte übliche Mengen für 4 Personen."));
+});
+
+/* KI-Wochenplaner: Vorlieben, Vorrat und Budget berücksichtigen */
+$("planAuto").addEventListener("click", async () => {
+  const box = el("div");
+  const days = el("select"); [["7", "7 Tage ab heute"], ["5", "Montag–Freitag"], ["3", "die nächsten 3 Tage"]].forEach(([v, t]) => { const o = el("option", null, t); o.value = v; days.appendChild(o); });
+  const wish = el("textarea"); wish.placeholder = "Wünsche, z. B. „einmal Fisch, Freitag Pizza, viel Gemüse“";
+  const chk = (label, on) => { const r = el("div", "toggle"), c = el("input"); c.type = "checkbox"; c.checked = on; r.append(el("span", null, label), c); return { r, c }; };
+  const useP = chk("Vorrat zuerst verbrauchen", true), toShop = chk("Fehlende Zutaten auf die Einkaufsliste", true), keep = chk("Bereits geplante Tage behalten", true);
+  const strong = chk("Gründlicher planen (Sonnet, etwas teurer)", false);
+  const f1 = el("div", "field"); f1.append(el("label", null, "Zeitraum"), days);
+  const f2 = el("div", "field"); f2.append(el("label", null, "Wünsche (optional)"), wish);
+  box.append(f1, f2, useP.r, toShop.r, keep.r, strong.r,
+    el("p", "note", "Berücksichtigt: " + [S.foodPrefs ? "Vorlieben (" + S.foodPrefs.slice(0, 60) + (S.foodPrefs.length > 60 ? "…" : "") + ")" : "noch keine Vorlieben (Einstellungen → Essen & Wochenplaner)", (S.planPeople || 4) + " Personen", S.planMaxMinutes ? "max. " + S.planMaxMinutes + " Min. werktags" : null, S.planBudget ? "Budget " + S.planBudget + " €" : null].filter(Boolean).join(" · ")));
+  const ok = await dialog("✨ Wochenplan erstellen", [box], [{ label: "Abbrechen", value: false }, { label: "Planen", value: true, primary: true }]);
+  if (!ok) return;
+  $("plan").classList.remove("open");
+  const n = Number(days.value);
+  let dates;
+  if (n === 5) { const d = new Date(), wd = d.getDay(); d.setDate(d.getDate() + (wd === 1 ? 0 : (8 - wd) % 7)); dates = []; for (let i = 0; i < 5; i++) { const x = new Date(d); x.setDate(d.getDate() + i); dates.push(isoDate(x)); } }
+  else { dates = []; for (let i = 0; i < n; i++) dates.push(todayIso(i)); }
+  const planned = dates.filter(d => plan[d]).map(d => d + ": " + plan[d]);
+  const favs = book.slice(0, 15).map(b => b.title);
+  const prompt = "Erstelle einen Abendessen-Plan für " + dates.map(d => dayName(d) + " " + d).join(", ") + "." +
+    (useP.c.checked ? " Schau zuerst mit pantry list in den Vorrat und verplane, was bald abläuft." : "") +
+    (keep.c.checked && planned.length ? " Diese Tage sind schon geplant und bleiben: " + planned.join("; ") + "." : "") +
+    (favs.length ? " Unsere gespeicherten Lieblingsrezepte (gern 1–2 einbauen): " + favs.join(", ") + "." : "") +
+    (wish.value.trim() ? " Wünsche: " + wish.value.trim() + "." : "") +
+    " Trag alles mit meal_plan set ein." +
+    (toShop.c.checked ? " Setz danach die fehlenden Zutaten (zusammengefasst, Mengen für " + (S.planPeople || 4) + " Personen, ohne Salz/Pfeffer/Öl, nichts was im Vorrat ist oder schon auf der Liste steht) mit shopping_list add auf die Einkaufsliste." : "") +
+    " Fasse am Ende in 2–3 Sätzen zusammen.";
+  handleInput(prompt, null, { model: strong.c.checked ? "claude-sonnet-5-5" : null, label: "✨ Wochenplan erstellen" });
+});
+
+/* Rezept importieren: Link oder Foto aus dem Kochbuch */
+$("bookImportLink").addEventListener("click", async () => {
+  const inp = el("input"); inp.type = "url"; inp.placeholder = "https://…";
+  const f = el("div", "field"); f.append(el("label", null, "Link zum Rezept"), inp);
+  const url = await dialog("🔗 Rezept importieren", [f, el("p", "note", "Tipp am Handy: Auf der Rezeptseite „Teilen“ → KIRA (wenn KIRA am Startbildschirm installiert ist).")],
+    [{ label: "Abbrechen", value: null }, { label: "Importieren", value: () => inp.value.trim(), primary: true }]);
+  if (!url) return;
+  if (!/^https?:\/\//.test(url)) { infoDialog("Ungültiger Link", ["Bitte den vollständigen Link mit https:// einfügen."]); return; }
+  $("book").classList.remove("open");
+  importRecipeLink(url);
+});
+function importRecipeLink(url) {
+  handleInput("Importiere dieses Rezept in unser Rezeptbuch: " + url + " – ruf die Seite ab, übernimm Titel, Portionen, alle Zutaten mit Mengen und die Schritte (kurz, je Schritt eine Tätigkeit, Wartezeiten als timer_minutes) und speichere es mit recipe_book save (source = Link).");
+}
+$("bookImportPhoto").addEventListener("click", () => {
+  pendingPhotoPrompt = "Das ist ein Foto aus einem Kochbuch oder ein Rezeptzettel. Lies das Rezept vollständig ab – Titel, Portionen, alle Zutaten mit Mengen und die Schritte (kurz, je Schritt eine Tätigkeit, Wartezeiten als timer_minutes) – und speichere es mit recipe_book save. Unleserliches sinnvoll ergänzen und kurz sagen.";
+  $("book").classList.remove("open");
+  $("photoInput").click();
 });
 
 /* ================= Erinnerungen ================= */

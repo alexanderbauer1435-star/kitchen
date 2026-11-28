@@ -26,7 +26,7 @@ const KID_PROMPT = "Du sprichst gerade mit Kindern. Verwende einfache, kurze Sä
   "Sei geduldig, lobe Neugier und stelle gern eine kleine Gegenfrage, damit sie selbst nachdenken.";
 
 const DEFAULT_PROFILES = [
-  { id: "family", name: "Familie", emoji: "👨‍👩‍👧", model: CHEAP_MODEL, budget: 0, kid: false, web: true,  ha: true,  prompt: "" },
+  { id: "family", name: "Familie", emoji: "👨‍👩‍👧", model: CHEAP_MODEL, budget: 0, kid: false, web: true,  ha: true,  prompt: "", household: true },
   { id: "kids",   name: "Kinder",  emoji: "🧒",     model: CHEAP_MODEL, budget: 1, kid: true,  web: false, ha: false, prompt: KID_PROMPT }
 ];
 
@@ -47,7 +47,16 @@ const DEFAULTS = {
   radioVolume: 0.6, radioLast: "",
   briefing: false, briefingTime: "07:00", briefingDays: "all", briefingWaitMotion: true, briefingNews: false, briefingRadio: "",
   serverUrl: "", serverToken: "", serverClaude: false, serverSync: false,
-  profiles: DEFAULT_PROFILES, activeProfile: "family"
+  profiles: DEFAULT_PROFILES, activeProfile: "family",
+  // Stimmerkennung & Aktivierungswort offline
+  voiceId: true, voiceTap: true, voiceTapBroken: false, voiceTrust: 0.72,
+  wakeEngine: "google", pvKey: "", pvKeyword: "", pvKeywordName: "", pvSensitivity: 0.6,
+  // Gerät, Pinnwand, Handys
+  deviceRole: "tablet", deviceMember: "", ntfyServer: "https://ntfy.sh", ntfyTopic: "", ntfyListen: true, notesAnnounce: true,
+  // Google-Familienkalender (über den KIRA-Server)
+  calEnabled: false, calName: "Familienkalender",
+  // Rezepte & Wochenplaner
+  webFetch: true, foodPrefs: "", planPeople: 4, planBudget: "", planMaxMinutes: 40
 };
 
 const store = {
@@ -63,14 +72,24 @@ const S = Object.assign({}, JSON.parse(JSON.stringify(DEFAULTS)), store.get("set
     if (!S.key) { const old = JSON.parse(localStorage.getItem("ka_key") || "null"); if (old) S.key = old; }
     const oldLoc = JSON.parse(localStorage.getItem("ka_location") || "null");
     if (oldLoc && !store.get("settings")) S.location = oldLoc;
+    // v6: „Familie“ ist das gemeinsame Haushaltsprofil (wenn niemand erkannt wurde)
+    if (!S.profiles.some(p => p.household)) { const f = S.profiles.find(p => p.id === "family") || S.profiles.find(p => !p.kid); if (f) f.household = true; }
   } catch (e) {}
 })();
 
 function saveS() { store.set("settings", S); }
 
+/* Grundprofil = am Gerät eingestellt (z. B. „Familie“ oder gesperrt auf „Kinder“).
+   Erkennt KIRA die Stimme (oder ist es das Handy einer Person), gilt deren Profil. */
+function baseProfile() { return S.profiles.find(p => p.id === S.activeProfile) || S.profiles[0]; }
 function profile() {
-  return S.profiles.find(p => p.id === S.activeProfile) || S.profiles[0];
+  const base = baseProfile();
+  if (base.kid) return base;                       // Kinder-Sperre: nur mit PIN verlassen
+  const sid = typeof speakerId === "function" ? speakerId() : null;
+  return (sid && S.profiles.find(p => p.id === sid)) || base;
 }
+function memberById(id) { return S.profiles.find(p => p.id === id) || null; }
+function members() { return S.profiles.filter(p => !p.household); }
 
 function allModels() { return Object.assign({}, MODELS, store.get("extraModels", {})); }
 function modelInfo(id) { return allModels()[id] || { label: id, short: id, in: null, out: null }; }

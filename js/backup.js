@@ -9,9 +9,10 @@ const SYNC_COLS = {
   plan:      { get: () => plan,      set: v => { plan = v;      store.set("plan", plan);           renderPlan(); renderSide(); } },
   recipes:   { get: () => book,      set: v => { book = v;      store.set("recipes", book);        renderBook(); } },
   reminders: { get: () => reminders, set: v => { reminders = v; store.set("reminders", reminders); renderReminders(); renderSide(); } },
-  pantry:    { get: () => pantry,    set: v => { pantry = v;    store.set("pantry", pantry);       renderPantry(); renderSide(); } }
+  pantry:    { get: () => pantry,    set: v => { pantry = v;    store.set("pantry", pantry);       renderPantry(); renderSide(); } },
+  notes:     { get: () => notes,     set: v => { notes = v;     store.set("notes", notes);         renderNotes(); renderSide(); } }
 };
-const SECRET_KEYS = ["key", "openaiKey", "elevenKey", "todoistToken", "haToken", "serverToken", "pin"];
+const SECRET_KEYS = ["key", "openaiKey", "elevenKey", "todoistToken", "haToken", "serverToken", "pin", "pvKey", "ntfyTopic"];
 
 /* ---------------- Export / Import ---------------- */
 function exportBackup(withSecrets) {

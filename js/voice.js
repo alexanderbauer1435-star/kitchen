@@ -40,6 +40,7 @@ function startListening() {
   rec = new SR();
   rec.lang = S.lang; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
   let finalText = "", lastErr = null;
+  if (Date.now() - vidTurnTs > 4000) vidMarkTurn();
   rec.onstart = () => { listening = true; updateMic(); setStatus("🎤 Ich höre zu …"); radioDuck("listen", true); };
   rec.onresult = e => {
     let interim = "";
@@ -53,9 +54,10 @@ function startListening() {
   rec.onend = () => {
     clearTimeout(recWatchdog);
     listening = false; rec = null; updateMic(); setPartial(""); radioDuck("listen", false);
+    if (lastErr && vidTapConflict(lastErr) && !finalText.trim()) { setTimeout(startListening, 300); return; }
     setTimeout(wakeStart, 400);
     const t = finalText.trim();
-    if (t) routeInput(t);
+    if (t) routeVoice(t);
     else setStatus(lastErr ? (STT_ERRORS[lastErr] || "Fehler: " + lastErr) : "Nichts verstanden – nochmal?");
   };
   try {
@@ -88,10 +90,13 @@ function isWakeWord(word) {
 function norm(s) { return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ß ]/g, "").trim(); }
 
 function wakeAllowed() {
-  return S.wakeEnabled && SR && !wakeFatal && !listening && !busy && !speaking && !document.hidden &&
+  return S.wakeEnabled && SR && !wakeFatal && !listening && !busy && !speaking && !document.hidden && !enrolling &&
          !$("settings").classList.contains("open") && Date.now() > wakeBlockedUntil;
 }
 function wakeStart() {
+  // Offline-Aktivierungswort (Picovoice): Google-Erkennung nur im Koch-Modus („weiter“ ohne Aktivierungswort)
+  if (pvWanted() && !recipeIsOpen()) { if (wakeRec) wakeStopGoogle(); if (wakeAllowed()) pvEnsure(); return; }
+  if (pvActive() && pv.subscribed) pvPause();
   if (wakeRec || !wakeAllowed()) return;
   const r = new SR();
   r.lang = S.lang; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
@@ -105,6 +110,7 @@ function wakeStart() {
   r.onerror = e => { err = e.error; };
   r.onend = () => {
     if (wakeRec === r) wakeRec = null;
+    if (vidTapConflict(err)) err = null;
     if (err === "not-allowed" || err === "service-not-allowed") {
       wakeFatal = true; setStatus(STT_ERRORS[err]); renderWake(); return;
     }
@@ -115,27 +121,29 @@ function wakeStart() {
   };
   try { r.start(); wakeRec = r; renderWake(); } catch (e) { wakeBlockedUntil = Date.now() + 3000; }
 }
+function wakeStopGoogle() { const r = wakeRec; wakeRec = null; if (r) { r.onresult = null; try { r.abort(); } catch (e) {} } }
 function wakePause() {
-  const r = wakeRec; wakeRec = null;
-  if (r) { r.onresult = null; try { r.abort(); } catch (e) {} }
+  wakeStopGoogle();
+  pvPause();
   if (wakeCapture) { clearTimeout(wakeCapture.timer); wakeCapture = null; updateMic(); }
   renderWake();
 }
 /* Mikrofon-Knopf, während „Hey Kira“ aktiv ist: gleich zuhören, ohne Aktivierungswort */
 function wakeListenNow() {
   dashClose();
-  wakeCapture = { parts: [], timer: null };
+  wakeCapture = { parts: [], timer: null }; vidMarkTurn();
   ackBeep(); setPartial("Ja? …"); setStatus("🎤 Ich höre zu …");
   armCapture(8000); updateMic();
 }
 function renderWake() {
   const b = $("wakeBtn");
   b.classList.toggle("on", !!S.wakeEnabled && !wakeFatal);
-  $("wakeLbl").textContent = !S.wakeEnabled ? "Aus" : wakeFatal ? "Blockiert" : "„" + (S.wakeWord || "Kira") + "“";
-  b.classList.toggle("hearing", !!wakeRec);
+  const offline = S.wakeEngine === "picovoice" && pvConfigured();
+  $("wakeLbl").textContent = !S.wakeEnabled ? "Aus" : wakeFatal ? "Blockiert" : (offline && pvState === "loading") ? "Lädt …" : "„" + (S.wakeWord || "Kira") + "“" + (offline && pvState !== "error" ? " ⚡" : "");
+  b.classList.toggle("hearing", !!wakeRec || !!(pv && pv.subscribed));
   b.title = S.wakeEnabled ? (wakeFatal ? "Aktivierungswort: Mikrofon blockiert" : "Aktivierungswort aktiv – tippen zum Ausschalten") : "Aktivierungswort aus – tippen zum Einschalten";
 }
-setInterval(() => { if (!wakeRec) wakeStart(); }, 1000);
+setInterval(() => { if (!wakeRec || (pvWanted() && !recipeIsOpen())) wakeStart(); }, 1000);
 document.addEventListener("visibilitychange", () => { if (document.hidden) wakePause(); });
 
 function onWakeInterim(t) {
@@ -152,6 +160,7 @@ function onWakeFinal(t) {
   const idx = words.findIndex(isWakeWord);
   if (idx < 0) return;
   activity(); dashClose();
+  vidMarkTurn(Date.now() - Math.min(6000, 1200 + 380 * words.length));
   let rest = words.slice(idx + 1).join(" ").replace(/^[,.!?\s]+/, "");
   if (!rest && idx >= 2) rest = words.slice(0, idx).join(" ").replace(/^(hey|hallo|ok|okay)\s+/i, "");   // „Guten Morgen, Kira“
   wakeCapture = { parts: rest ? [rest] : [], timer: null }; updateMic();
@@ -164,7 +173,7 @@ function armCapture(ms) {
   wakeCapture.timer = setTimeout(() => {
     const text = wakeCapture ? wakeCapture.parts.join(" ").trim() : "";
     wakeCapture = null; setPartial(""); updateMic();
-    if (text) routeInput(text); else setStatus("Tippe auf das Mikrofon oder sag „" + (S.wakeWord || "Kira") + "“");
+    if (text) routeVoice(text); else setStatus("Tippe auf das Mikrofon oder sag „" + (S.wakeWord || "Kira") + "“");
   }, ms);
 }
 

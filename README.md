@@ -8,14 +8,20 @@ Reine Web-App ohne Server: läuft über GitHub Pages, Schlüssel bleiben nur im 
 | | |
 |---|---|
 | 🎤 Sprechen | Großer Mikrofon-Knopf, Antworten werden vorgelesen |
-| 👂 „Hey Kira“ | Aktivierungswort ohne Knopfdruck (experimentell) |
+| 👂 „Hey Kira“ | Aktivierungswort ohne Knopfdruck – über Google oder ⚡ offline am Tablet (Picovoice) |
+| 🎙️ Wer spricht? | Erkennt Familienmitglieder an der Stimme (am Gerät, nichts wird hochgeladen); fragt nur nach, wenn es darauf ankommt |
+| 📅 Familienkalender | Eigener Google-Kalender „Familienkalender“: Termine per Stimme eintragen und abfragen, auf allen Handys sichtbar |
+| 📌 Pinnwand & Push | „Sag den Kindern …“ → Pinnwand am Tablet + Push am Handy (ntfy); Nachrichten vom Handy werden in der Küche angesagt |
+| 📱 Handys | KIRA per QR-Code auf die Handys bringen – gleiche Listen, Rezepte, Pinnwand, Kalender |
+| 🔗 Rezept-Import | Link (auch „Teilen → KIRA“ am Handy) oder Foto aus dem Kochbuch → vollständig ins Rezeptbuch |
+| ✨ Wochenplaner | KI plant die Woche nach Vorlieben, Vorrat und Budget und schreibt die Einkaufsliste |
 | 🌤️ Wetter | Wetterkarte direkt in der App (Open-Meteo, ohne Key) |
 | ⏲ Timer | Mehrere Küchen-Timer mit Alarmton und Ansage |
 | 🛒 Einkaufsliste | Per Sprache befüllen, teilen, QR-Code, Sync mit Todoist-App am Handy |
 | 👩‍🍳 Koch-Modus | Rezept Schritt für Schritt, „weiter/zurück“ per Stimme, Mengen skalieren, Timer je Schritt |
 | 📷 Kühlschrank-Foto | Foto schicken → Zutaten erkennen → Gerichte vorschlagen |
 | 🔎 Websuche | Aktuelle Infos mit Quellen (Claude Web Search) |
-| 👨‍👩‍👧 Profile | z. B. Familie und Kinder – eigenes Modell, eigene Anweisungen, eigenes Budget, Eltern-PIN |
+| 👨‍👩‍👧 Familie | Jede Person mit eigenem Modell, Anweisungen, Budget; Kinder kindgerecht, Kinder-Sperre mit Eltern-PIN |
 | 💰 Budget | Monatslimit, Warnung ab 80 %, danach Haiku 5.5 oder Stopp |
 | 🔊 Cloud-Stimme | Optional OpenAI oder ElevenLabs statt Tablet-Stimme |
 | 💡 Smart Home | Home Assistant: Licht, Steckdosen, Heizung, Rollos, Szenen |
@@ -61,6 +67,49 @@ Reine Web-App ohne Server: läuft über GitHub Pages, Schlüssel bleiben nur im 
   - ElevenLabs: Konto auf elevenlabs.io → Profil/Einstellungen → *API Keys* → Key erstellen (Berechtigung Text to Speech). Stimme unter *Voices* wählen → Voice-ID kopieren. Der Gratis-Plan enthält 10.000 Credits pro Monat (privat nutzbar, ca. 1 Credit je Zeichen), Starter ab etwa $5–6/Monat für 30.000.
 - **Kalender im Ruhemodus:** Google Kalender → Einstellungen → Kalender → „Kalender integrieren“ → Einbettungs-Link.
 
+## Familie & Stimmerkennung
+
+1. ⚙️ → **Familie, Stimmen & Budget** → Personen anlegen (Name, „Auch genannt“ z. B. *Mama*, Kind ja/nein).
+2. Bei jeder Person **🎙️ Stimme anlernen** → 6 kurze Sätze sprechen (aus ca. 1 m Abstand, normale Lautstärke).
+3. **🎙️ Testen: Wer spricht?** zeigt, wie sicher die Erkennung ist.
+
+So entscheidet KIRA: Ist die Stimme eindeutig, gilt das Profil der Person (Modell, Budget, Kinder-Regeln). Ist sie unsicher, gilt das gemeinsame Profil „Familie“ – und KIRA fragt nur nach („Wer spricht gerade?“), wenn es wirklich zählt: persönliche Termine, Nachrichten in jemandes Namen, Smart Home, Löschen. „Ich bin Lena“ oder „Hier ist Papa“ funktioniert jederzeit; ein Kind mit Kinderstimme kann sich aber nicht als Erwachsener ausgeben. Antippen des Namens oben korrigiert die Erkennung – KIRA lernt daraus. Die Stimmmerkmale (keine Aufnahmen) bleiben nur auf dem Tablet.
+
+**Wichtig für Android:** Die Stimmerkennung braucht Zugriff auf das Mikrofon-Audio. Mit der Google-Erkennung teilt Android das Mikrofon oft nicht – dann schaltet KIRA den parallelen Abgriff automatisch ab. Zuverlässig funktioniert es mit dem **Offline-Aktivierungswort**, weil dort „Hey Kira“ selbst für die Erkennung genutzt wird.
+
+## Offline-Aktivierungswort (Picovoice, kostenlos für privat)
+
+1. Konto auf **console.picovoice.ai** → *AccessKey* kopieren.
+2. *Porcupine* → Wake Word **„Hey Kira“** eingeben, Sprache **German**, *Train* → Plattform **Web (WASM)** → `.ppn`-Datei herunterladen.
+3. In KIRA: ⚙️ → **Aktivierungswort** → Erkennung „Offline am Tablet – Picovoice“ → AccessKey eintragen → `.ppn` wählen → Speichern.
+
+In der Kopfzeile steht dann „Kira“ ⚡. Im Koch-Modus nutzt KIRA weiter die Google-Erkennung, damit „weiter“ und „zurück“ ohne Aktivierungswort gehen. Bei einem Fehler (z. B. falscher Key) fällt KIRA automatisch auf Google zurück.
+
+## Google-Familienkalender
+
+Benötigt den eigenen Server (unten). KIRA bekommt nur Zugriff auf Kalender, die sie selbst anlegt (Berechtigung `calendar.app.created`) – deine übrigen Kalender bleiben unsichtbar.
+
+1. **console.cloud.google.com** → neues Projekt „KIRA“ → *APIs & Dienste → Bibliothek* → **Google Calendar API** aktivieren.
+2. *OAuth-Zustimmungsbildschirm*: Typ **Extern**, App-Name „KIRA“, deine E-Mail; Bereich `…/auth/calendar.app.created` hinzufügen; dich selbst als Testnutzer eintragen. Danach **„App veröffentlichen“ (In Produktion)** – sonst läuft die Anmeldung nach 7 Tagen ab. Die Warnung „Google hat diese App nicht überprüft“ beim Verbinden mit *Erweitert → Weiter zu KIRA* bestätigen (das ist deine eigene App).
+3. *Anmeldedaten → OAuth-Client-ID* → **Webanwendung** → autorisierte Weiterleitungs-URI: `https://kira.<dein-name>.workers.dev/google/callback`.
+4. Im Cloudflare-Worker die Secrets `GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET` setzen (optional Variable `TIMEZONE`, Standard `Europe/Vienna`) und den neuen `server/worker.js`-Code deployen.
+5. In KIRA: ⚙️ → **Google-Familienkalender** → Name (z. B. „Familienkalender“ oder zum Testen „familycalendar“) → **Mit Google verbinden** → Google-Anmeldung → zurück in KIRA wird der Kalender automatisch angelegt.
+6. **👥 Mit Familie teilen** (E-Mail-Adressen) → die anderen sehen den Kalender in ihrer Google-Kalender-App.
+
+Beispiele: „Was steht morgen an?“ (gratis, ohne KI), „Trag Freitag um 15 Uhr Zahnarzt für Lena ein“, „Haben wir am Wochenende schon was vor?“.
+
+## Handys verbinden
+
+Es gibt drei Wege, die sich ergänzen:
+
+| Weg | Was am Handy ankommt | Einrichtung |
+|---|---|---|
+| **Push (ntfy)** | „Sag den Kindern …“ als Benachrichtigung; vom Handy aus Nachrichten an die Küche schicken | App **ntfy** (Android/iOS, gratis) → Familien-Kanal abonnieren (+ eigener Kanal `…-name`) |
+| **KIRA am Handy** | Gleiche Einkaufsliste, Rezepte, Wochenplan, Vorrat, Pinnwand, Kalender; KIRA fragen ohne eigenen Key | ⚙️ → **Handys & Pinnwand** → **📱 QR-Code** am Handy scannen → Person wählen → „Zum Startbildschirm“ |
+| **Google-Kalender** | Familienkalender in der normalen Kalender-App | „Mit Familie teilen“ (siehe oben) |
+
+Der QR-Code enthält Server-Adresse, Server-Token und Push-Kanal (nicht den Anthropic-Key) – nur Familienmitgliedern zeigen. Der Push-Kanal ist wie ein Passwort: lang und zufällig lassen (Knopf „🎲 Kanal erzeugen“). Am Handy installiert, erscheint KIRA auch im **Teilen-Menü** – so landet ein Rezept-Link mit zwei Tipps im Rezeptbuch.
+
 ## Eigener Server (optional, Cloudflare Worker, kostenlos)
 
 Damit liegt der Anthropic-Key nicht mehr am Tablet, und Einkaufsliste, Wochenplan, Rezepte, Erinnerungen und Vorrat werden zwischen Tablet, Handys usw. abgeglichen.
@@ -73,7 +122,7 @@ Damit liegt der Anthropic-Key nicht mehr am Tablet, und Einkaufsliste, Wochenpla
    - Text `ALLOWED_ORIGIN` = `https://alexanderbauer1435-star.github.io`
    - optional `MAX_TOKENS` (z. B. `2048`) und `ALLOWED_MODELS` (z. B. `claude-haiku-5-5,claude-sonnet-5-5`)
 4. In KIRA: ⚙️ → **Sicherung & eigener Server** → Adresse `https://kira.<dein-name>.workers.dev` und Token eintragen → **Server testen** → Schalter setzen → Speichern. Den API-Key im Feld „Anthropic API-Key“ kannst du dann leeren.
-5. Auf weiteren Geräten (z. B. Handy) KIRA öffnen und dieselbe Server-Adresse + Token eintragen.
+5. Weitere Geräte (z. B. Handys): am Tablet ⚙️ → **Handys & Pinnwand** → **📱 QR-Code** – oder Adresse + Token von Hand eintragen.
 
 ## Sicherheit
 
@@ -89,6 +138,10 @@ css/kira.css          Gestaltung
 js/store.js           Einstellungen, Profile, Preise, Verbrauch, Budget
 js/ui.js              Chat, Dialoge, PIN, QR-Code
 js/voice.js           Spracherkennung, Aktivierungswort, Sprachausgabe, Töne
+js/voiceid.js         Stimmerkennung (MFCC + Stimmhöhe, nur lokal), Wer spricht?
+js/wakepv.js          Offline-Aktivierungswort (Picovoice Porcupine)
+js/calendar.js        Google-Familienkalender (über den Server)
+js/family.js          Pinnwand, Push (ntfy), Handy-Einrichtung, Rückfrage-Regeln
 js/tools.js           Wetter, Timer, Links, Home Assistant
 js/recipe.js          Koch-Modus
 js/planner.js         Rezeptbuch, Wochenplan, Erinnerungen
@@ -100,7 +153,7 @@ js/radio.js           Radio mit automatischem Leiserdrehen
 js/briefing.js        Morgen-Briefing
 js/pantry.js          Vorrat mit Ablaufdaten
 js/backup.js          Sicherung, Sync über eigenen Server
-server/worker.js      Cloudflare Worker: Claude-Weiterleitung + Sync
+server/worker.js      Cloudflare Worker: Claude-Weiterleitung, Sync, Google-Kalender (OAuth)
 js/shopping.js        Einkaufsliste + Todoist
 js/dashboard.js       Ruhemodus, Fotos (IndexedDB)
 js/claude.js          Claude-API, Werkzeuge, Gesprächsablauf
@@ -108,6 +161,7 @@ js/settings.js        Einstellungen, Profile-Editor
 js/main.js            Start
 sw.js, manifest       Installierbar als App
 vendor/qrcode.js      QR-Code-Generator (MIT, Kazuhiko Arase)
+vendor/picovoice/     Porcupine Web 4.0.1 + WebVoiceProcessor 4.0.10 + deutsches Modell (Apache-2.0)
 ```
 
 Modellpreise stehen in `js/store.js` (`MODELS`) und lassen sich dort anpassen.

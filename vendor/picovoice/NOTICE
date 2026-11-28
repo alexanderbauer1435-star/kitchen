@@ -1,0 +1,3 @@
+Picovoice Porcupine Web 4.0.1 (@picovoice/porcupine-web) and WebVoiceProcessor 4.0.10 (@picovoice/web-voice-processor)
+Copyright Picovoice Inc. Licensed under the Apache License 2.0 (see LICENSE).
+porcupine_params_de.pv: German model from github.com/Picovoice/porcupine (Apache-2.0). Use requires a Picovoice AccessKey (console.picovoice.ai).

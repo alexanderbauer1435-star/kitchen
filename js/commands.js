@@ -128,6 +128,23 @@ async function tryLocalCommand(text) {
     runBriefing("manual"); recordLocal(); return true;
   }
 
+  /* --- Familienkalender --- */
+  const cm = t.match(/^(?:was steht|welche termine (?:haben wir|habe ich|hab ich|gibt es|gibts)|termine)\s*(heute|morgen|ubermorgen)?\s*(?:im kalender\s*)?(an|los|vor)?$/);
+  if (calReady() && cm && (cm[1] || /^termine/.test(t) || /kalender/.test(t))) {
+    const day = cm[1] || "heute", iso = resolveDate(day);
+    await calLoad(Date.now() - calEvents.at > 120000);
+    const c = calSpoken(iso);
+    localReply(text, c ? (day === "heute" ? "Heute" : day === "morgen" ? "Morgen" : "Übermorgen") + ": " + c + "." : "Für " + day + " steht nichts im Familienkalender.");
+    return true;
+  }
+
+  /* --- Pinnwand --- */
+  if (/^(was steht auf der pinnwand|pinnwand( vorlesen)?|gibt es (neue )?nachrichten|neue nachrichten|habe ich nachrichten|hab ich nachrichten)$/.test(t)) {
+    const on = openNotes();
+    localReply(text, on.length ? on.slice(0, 5).map(n => (n.from ? "Von " + n.from : "") + (n.to && n.to !== "alle" ? (n.from ? " an " : "An ") + n.to : "") + (n.from || (n.to && n.to !== "alle") ? ": " : "") + n.text).join(". ") + "." : "Auf der Pinnwand ist nichts Neues.");
+    return true;
+  }
+
   /* --- Uhrzeit & Datum --- */
   if (/^(wie spat ist es|wie viel uhr ist es|wieviel uhr ist es|uhrzeit)$/.test(t)) {
     localReply(text, "Es ist " + new Date().toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" }) + " Uhr."); return true;

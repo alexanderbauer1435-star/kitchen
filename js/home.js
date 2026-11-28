@@ -21,7 +21,7 @@ function homeTiles() {
     ["🌤", "Wetter", "Was ziehe ich an?", () => routeInput("Wie ist das Wetter?")],
     ["⏲", "Timer", openTimers ? openTimers + " läuft" : "Zähneputzen, Spielen …", timerPicker],
     ["📻", "Radio", radioNow ? radioNow.name + " läuft" : "Musik an", radioPicker]
-  ];
+  ].concat(openNotes().length ? [["📌", "Pinnwand", "Nachrichten lesen", () => routeInput("Was steht auf der Pinnwand?")]] : []);
   return [
     ["🌤", "Wetter", dashWeather.data ? Math.round(dashWeather.data.current.temperature_2m) + "° · " + wmo(dashWeather.data.current.weather_code)[1] : "Heute & die nächsten Tage", () => routeInput("Wie ist das Wetter?"), true],
     ["⏲", "Timer", openTimers ? openTimers + " Timer läuft" : "Eier, Nudeln, Backofen", timerPicker],
@@ -32,10 +32,17 @@ function homeTiles() {
     ["📻", "Radio", radioNow ? radioNow.name + " läuft" : "Ö3, FM4, Ö1 …", radioPicker],
     ["🔔", "Erinnerungen", reminders.filter(r => !r.fired).length ? reminders.filter(r => !r.fired).length + " geplant" : "Termine nicht vergessen", () => openDrawer("remind")],
     ["☀️", "Tagesüberblick", "Wetter, Termine, Essen", () => runBriefing("manual")]
-  ];
+  ].concat(extraTiles());
+}
+function extraTiles() {
+  const t = [];
+  const on = openNotes();
+  if (on.length) t.push(["📌", "Pinnwand", on.length + " Nachricht" + (on.length > 1 ? "en" : ""), () => routeInput("Was steht auf der Pinnwand?")]);
+  if (calReady()) { const c = calOn(todayIso()); t.push(["📅", "Termine", c.length ? "Heute: " + c[0].title + (c.length > 1 ? " +" + (c.length - 1) : "") : "Familienkalender", () => routeInput("Welche Termine haben wir heute?")]); }
+  return t;
 }
 const HOME_EXAMPLES = ["Wie wird das Wetter morgen?", "Timer 8 Minuten für die Eier", "Setz Milch auf die Einkaufsliste", "Ich will Kaiserschmarrn machen",
-  "Was muss im Kühlschrank weg?", "Spiel Ö3", "Erinnere mich um 17 Uhr an den Elternabend"];
+  "Was muss im Kühlschrank weg?", "Spiel Ö3", "Erinnere mich um 17 Uhr an den Elternabend", "Sag den Kindern, das Essen ist fertig", "Plan uns die Woche"];
 const KID_EXAMPLES = ["Warum ist der Himmel blau?", "Erzähl mir einen Witz", "Wie viele Beine hat eine Spinne?", "Spiel FM4"];
 
 function showHome() {

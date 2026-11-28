@@ -29,6 +29,14 @@ async function buildBriefing() {
   if (rem.length) lines.push(["🔔", "Heute " + (rem.length === 1 ? "eine Erinnerung" : rem.length + " Erinnerungen") + ": " +
     rem.map(r => r.text + " um " + new Date(r.at).toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" }) + " Uhr").join(", ") + "."]);
 
+  if (calReady()) {
+    try { await calLoad(false); } catch (e) {}
+    const c = calSpoken(today);
+    if (c) lines.push(["📅", "Im Familienkalender heute: " + c + "."]);
+  }
+  const on = openNotes();
+  if (on.length) lines.push(["📌", "Auf der Pinnwand: " + on.slice(0, 3).map(n => (n.to && n.to !== "alle" ? "für " + n.to + ": " : "") + n.text).join(". ") + "."]);
+
   if (plan[today]) lines.push(["🍽", "Zum Essen steht heute " + plan[today] + " auf dem Plan."]);
   else if (plan[todayIso(1)]) lines.push(["🍽", "Für heute ist noch nichts geplant, morgen gibt es " + plan[todayIso(1)] + "."]);
 

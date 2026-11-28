@@ -1,0 +1,232 @@
+"use strict";
+/* ============================================================
+   KIRA – Familien-Pinnwand, Push aufs Handy (ntfy), Handy-Einrichtung,
+   Regeln, wann KIRA nachfragt, wer spricht
+   ============================================================ */
+
+/* ---------------- Nachfragen nur, wenn es darauf ankommt ---------------- */
+/* Gibt einen Hinweis für Claude zurück (statt die Aktion auszuführen), wenn der
+   Sprecher unklar ist und die Aktion nicht von einem Kind kommen sollte. */
+const ADULT_ACTIONS = new Set(["smarthome_control", "calendar_delete", "shopping_clear_all", "plan_clear"]);
+const PERSONAL_ACTIONS = new Set(["calendar_add", "family_message"]);
+function speakerGate(action) {
+  if (S.deviceRole === "phone") return null;
+  const p = profile(), info = speakerInfo();
+  if (p.kid && ADULT_ACTIONS.has(action)) return { fehler: "Das dürfen nur Erwachsene. Sag freundlich, dass ein Erwachsener das machen soll." };
+  if (info.known || !members().length) return null;
+  if (ADULT_ACTIONS.has(action) && (info.kidLikely || members().some(m => m.kid)))
+    return { fehler: "Sprecher unklar (" + info.text + "). Frag kurz „Wer spricht gerade?“ und rufe nach der Antwort set_speaker auf, dann diese Aktion erneut." };
+  if (PERSONAL_ACTIONS.has(action) && info.kidLikely)
+    return { fehler: "Sprecher unklar (" + info.text + "). Frag kurz, wer spricht, damit es der richtigen Person zugeordnet wird; danach set_speaker und erneut aufrufen." };
+  return null;
+}
+const T_SPEAKER = { name: "set_speaker",
+  description: "Merkt sich, wer gerade spricht – aufrufen, sobald sich jemand vorstellt oder auf „Wer spricht?“ antwortet (z. B. „Ich bin's, Lena“).",
+  input_schema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] } };
+function toolSetSpeaker(input) {
+  const m = findMemberByName(input.name || "");
+  if (!m) return { fehler: "Unbekannt: " + input.name, familie: members().map(x => x.name) };
+  const r = claimSpeaker(m);
+  return r.ok ? { ok: true, sprecher: m.name, kind: !!m.kid } : { fehler: r.why };
+}
+
+/* ---------------- Pinnwand ---------------- */
+let notes = store.get("notes", []);   // { id, text, from, to, ts, src, done }
+function notesSave() {
+  const cut = Date.now() - 14 * 864e5;
+  notes = notes.filter(n => !(n.done && n.ts < cut)).slice(0, 60);
+  store.set("notes", notes); renderNotes(); renderSide();
+  if (typeof markDirty === "function") markDirty("notes");
+}
+function openNotes() { return notes.filter(n => !n.done); }
+function noteAdd(text, from, to, src, id) {
+  const n = { id: id || shopId(), text: String(text).trim().slice(0, 500), from: from || "", to: to || "alle", ts: Date.now(), src: src || "tablet", done: false };
+  if (!n.text) return null;
+  notes.unshift(n); notesSave();
+  return n;
+}
+function renderNotes() {
+  const fill = (box, max) => {
+    if (!box) return;
+    const list = openNotes();
+    box.innerHTML = ""; box.hidden = !list.length;
+    if (!list.length) return;
+    box.appendChild(el("h3", null, "📌 Pinnwand"));
+    list.slice(0, max).forEach(n => {
+      const r = el("div", "note-item");
+      const t = el("span", "t"); t.append(el("b", null, (n.to && n.to !== "alle" ? "An " + n.to : "Für alle") + (n.from ? " · von " + n.from : "") + " "), document.createTextNode(n.text));
+      const ok = el("button", "mini", "✓"); ok.title = "Erledigt";
+      ok.addEventListener("click", e => { e.stopPropagation(); n.done = true; notesSave(); });
+      r.append(t, ok); box.appendChild(r);
+    });
+  };
+  fill($("sNotes"), 4); fill($("dNotes"), 3);
+}
+
+/* ---------------- Push über ntfy ---------------- */
+function slug(s) { return norm(s).replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x"; }
+function memberTopic(m) { return S.ntfyTopic ? S.ntfyTopic + "-" + slug(m.name) : ""; }
+function ntfyBase() { return (S.ntfyServer || "https://ntfy.sh").replace(/\/+$/, ""); }
+const ntfySent = new Set();
+async function ntfyPublish(topic, message, title, nid) {
+  const r = await fetch(ntfyBase() + "/", { method: "POST", body: JSON.stringify({ topic, message, title: title || "KIRA", tags: ["pushpin", "kira", "nid-" + (nid || "x")], priority: 4 }) });
+  if (!r.ok) throw new Error("ntfy HTTP " + r.status);
+  const j = await r.json().catch(() => ({})); if (j.id) ntfySent.add(j.id);
+  return j;
+}
+/* Empfänger auflösen: „alle“, „Kinder“, „Eltern“ oder Namen */
+function resolveRecipients(to) {
+  const t = norm(to || "alle");
+  if (!t || /^(alle|familie|everyone|all)$/.test(t)) return { label: "alle", topics: S.ntfyTopic ? [S.ntfyTopic] : [] };
+  if (/^(kinder|kids|die kinder)$/.test(t)) { const ks = members().filter(m => m.kid); return { label: "die Kinder", topics: ks.map(memberTopic).filter(Boolean), names: ks.map(m => m.name) }; }
+  if (/^(eltern|erwachsene|mama und papa)$/.test(t)) { const ks = members().filter(m => !m.kid); return { label: "die Eltern", topics: ks.map(memberTopic).filter(Boolean), names: ks.map(m => m.name) }; }
+  const names = String(to).split(/,|\bund\b|&/).map(x => x.trim()).filter(Boolean);
+  const ms = names.map(findMemberByName).filter(Boolean);
+  if (!ms.length) return { label: to, topics: S.ntfyTopic ? [S.ntfyTopic] : [], unknown: true };
+  return { label: ms.map(m => m.name).join(" und "), topics: ms.map(memberTopic).filter(Boolean), names: ms.map(m => m.name) };
+}
+const T_MESSAGE = { name: "family_message",
+  description: "Nachricht an Familienmitglieder: erscheint auf der Pinnwand am Tablet und – falls eingerichtet – als Push am Handy. Für „Sag den Kindern …“, „Schreib Papa …“, „Erinner alle …“. to: 'alle', 'Kinder', 'Eltern' oder Namen. text: die Nachricht in eigenen Worten, kurz und freundlich, aus Sicht des Absenders formuliert. push: false, wenn nur die Pinnwand gewünscht ist.",
+  input_schema: { type: "object", properties: { to: { type: "string" }, text: { type: "string" }, push: { type: "boolean" } }, required: ["text"] } };
+async function toolFamilyMessage(input) {
+  const gate = speakerGate("family_message"); if (gate) return gate;
+  const rc = resolveRecipients(input.to);
+  const sp = speakerInfo(), from = sp.known ? (memberById(sp.id) || {}).name : "";
+  const n = noteAdd(input.text, from, rc.label, "tablet");
+  if (!n) return { fehler: "Text fehlt" };
+  let pushed = 0, pushErr = null;
+  if (input.push !== false && rc.topics.length) {
+    for (const tp of rc.topics) { try { await ntfyPublish(tp, input.text, "📌 " + (from ? "Von " + from : "Von KIRA") + (rc.label !== "alle" ? " an " + rc.label : ""), n.id); pushed++; } catch (e) { pushErr = e.message; } }
+  }
+  return { ok: true, pinnwand: true, an: rc.label, push: pushed ? "an " + pushed + " Kanal/Kanäle gesendet" : (S.ntfyTopic ? "Push fehlgeschlagen: " + pushErr : "kein Push eingerichtet, nur Pinnwand"), unbekannt: rc.unknown || undefined };
+}
+const T_NOTES = { name: "pinboard",
+  description: "Pinnwand lesen oder aufräumen: list (offene Nachrichten), done (id oder text-Teil → als erledigt markieren), clear (alle erledigt).",
+  input_schema: { type: "object", properties: { action: { type: "string", enum: ["list", "done", "clear"] }, id: { type: "string" }, text: { type: "string" } }, required: ["action"] } };
+function toolPinboard(input) {
+  if (input.action === "clear") { notes.forEach(n => n.done = true); notesSave(); return { ok: true }; }
+  if (input.action === "done") {
+    const q = norm(input.text || ""); const n = notes.find(x => x.id === input.id) || (q && notes.find(x => !x.done && norm(x.text).includes(q)));
+    if (!n) return { fehler: "Nicht gefunden" }; n.done = true; notesSave(); return { ok: true, erledigt: n.text };
+  }
+  return { nachrichten: openNotes().map(n => ({ id: n.id, an: n.to, von: n.from || undefined, text: n.text, wann: new Date(n.ts).toLocaleString("de-AT", { weekday: "short", hour: "2-digit", minute: "2-digit" }) })) };
+}
+
+/* Nachrichten von den Handys empfangen (ntfy-App → Familien-Kanal) */
+let ntfyES = null;
+function ntfyTopicsToListen() {
+  if (!S.ntfyTopic || !S.ntfyListen) return [];
+  const t = [S.ntfyTopic];
+  if (S.deviceRole === "phone" && S.deviceMember) { const m = memberById(S.deviceMember); if (m) t.push(memberTopic(m)); }
+  return t;
+}
+function ntfyRestart() {
+  if (ntfyES) { ntfyES.close(); ntfyES = null; }
+  const topics = ntfyTopicsToListen();
+  if (!topics.length || typeof EventSource === "undefined") return;
+  const since = store.get("ntfySince", "10m");
+  try {
+    ntfyES = new EventSource(ntfyBase() + "/" + topics.map(encodeURIComponent).join(",") + "/sse?since=" + encodeURIComponent(since));
+    ntfyES.onmessage = e => { try { ntfyIncoming(JSON.parse(e.data)); } catch (err) {} };
+  } catch (e) { console.warn("ntfy:", e.message); }
+}
+function ntfyIncoming(m) {
+  if (!m || m.event !== "message") return;
+  store.set("ntfySince", m.id);
+  if (ntfySent.has(m.id)) return;
+  const tags = m.tags || [];
+  const nidTag = tags.find(t => t.startsWith("nid-")), nid = nidTag ? nidTag.slice(4) : "ntfy-" + m.id;
+  if (notes.some(n => n.id === nid)) return;
+  const from = (m.title || "").replace(/^📌\s*/, "").replace(/^Von\s+/i, "").replace(/\s+an\s+.*$/, "") || "Handy";
+  const toMe = S.deviceRole === "phone" && S.deviceMember && m.topic !== S.ntfyTopic ? (memberById(S.deviceMember) || {}).name : "alle";
+  noteAdd(m.message || "", from, toMe, "push", nid);
+  if (Date.now() / 1000 - (m.time || 0) < 120) announceNote(from, m.message || "");
+}
+function announceNote(from, text) {
+  if (S.deviceRole === "phone" || !S.notesAnnounce) return;
+  tone(740, 0.12, 0.25);
+  const say = () => speak("Neue Nachricht" + (from && from !== "Handy" ? " von " + from : "") + ": " + text);
+  if (!busy && !speaking && !listening) say(); else setTimeout(() => { if (!busy && !speaking && !listening) say(); }, 8000);
+}
+
+/* ---------------- Handy verbinden ---------------- */
+function b64url(s) { return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function unb64url(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return decodeURIComponent(escape(atob(s))); }
+function phoneSetupLink() {
+  const cfg = { v: 1, u: S.serverUrl || "", t: S.serverToken || "", n: S.ntfyServer, c: S.ntfyTopic, cal: !!S.calEnabled, cn: S.calName, loc: S.location, lang: S.lang,
+    m: members().map(m => ({ id: m.id, name: m.name, emoji: m.emoji, kid: !!m.kid, aliases: m.aliases || "", model: m.model, web: m.web, budget: m.budget })) };
+  return location.origin + location.pathname + "#setup=" + b64url(JSON.stringify(cfg));
+}
+$("phoneConnect").addEventListener("click", () => {
+  Object.assign(S, { serverUrl: $("sSrvUrl").value.trim(), serverToken: $("sSrvToken").value.trim(), ntfyServer: $("sNtfyServer").value.trim() || "https://ntfy.sh", ntfyTopic: $("sNtfyTopic").value.trim() });
+  if (!S.serverUrl && !S.ntfyTopic) { infoDialog("Erst einrichten", ["Für die Verbindung mit Handys braucht es den eigenen KIRA-Server (Listen, Kalender, KI ohne Key am Handy) und/oder einen Push-Kanal (ntfy). Beides weiter unten bzw. hier eintragen."]); return; }
+  const link = phoneSetupLink();
+  const warn = el("p", "note", "⚠️ Der Code enthält den Server-Zugang – nur Familienmitgliedern zeigen.");
+  const steps = el("ol", "steps");
+  ["Am Handy die Kamera auf den Code richten und den Link in Chrome (Android) bzw. Safari (iPhone) öffnen.",
+   "Auswählen, wessen Handy es ist – fertig.",
+   "Im Browser-Menü „Zum Startbildschirm hinzufügen“ – dann ist KIRA eine App.",
+   S.ntfyTopic ? "Für Push: App „ntfy“ installieren und den Kanal abonnieren (wird nach der Einrichtung am Handy angezeigt)." : "Tipp: Für Push-Nachrichten oben einen ntfy-Kanal erzeugen."
+  ].forEach(t => steps.appendChild(el("li", null, t)));
+  const copy = el("button", "btn", "Link kopieren");
+  copy.addEventListener("click", () => { navigator.clipboard && navigator.clipboard.writeText(link).then(() => copy.textContent = "✓ Kopiert"); });
+  infoDialog("📱 Handy verbinden", [qrNode(link), steps, warn, copy]);
+});
+$("ntfyGen").addEventListener("click", () => {
+  const a = new Uint8Array(9); crypto.getRandomValues(a);
+  $("sNtfyTopic").value = "kira-" + Array.from(a, b => (b % 36).toString(36)).join("") + "-" + slug(S.location || "home");
+});
+$("ntfyTest").addEventListener("click", async () => {
+  const saved = { s: S.ntfyServer, t: S.ntfyTopic };
+  S.ntfyServer = $("sNtfyServer").value.trim() || "https://ntfy.sh"; S.ntfyTopic = $("sNtfyTopic").value.trim();
+  if (!S.ntfyTopic) { $("ntfyResult").textContent = "Bitte zuerst einen Kanal eintragen oder erzeugen."; Object.assign(S, { ntfyServer: saved.s, ntfyTopic: saved.t }); return; }
+  try { await ntfyPublish(S.ntfyTopic, "Hallo von KIRA aus der Küche 👋", "KIRA – Test"); $("ntfyResult").textContent = "✅ Gesendet. In der ntfy-App den Kanal „" + S.ntfyTopic + "“ abonnieren."; }
+  catch (e) { $("ntfyResult").textContent = "❌ " + e.message; }
+  S.ntfyServer = saved.s; S.ntfyTopic = saved.t;
+});
+
+/* Einrichtung am Handy über den Link aus dem QR-Code */
+async function phoneSetupFromHash() {
+  const m = location.hash.match(/^#setup=([A-Za-z0-9_-]+)/);
+  if (!m) return false;
+  history.replaceState(null, "", location.pathname + location.search);   // Zugangsdaten nicht in der Adresszeile lassen
+  let cfg;
+  try { cfg = JSON.parse(unb64url(m[1])); } catch (e) { addSystem("⚠️ Der Einrichtungs-Link ist ungültig."); return false; }
+  const box = el("div", "choice-list");
+  const pick = await new Promise(resolve => {
+    (cfg.m || []).forEach(x => { const b = el("button", "btn", x.emoji + " " + x.name); b.addEventListener("click", () => { closeDialog(x.id); }); box.appendChild(b); });
+    const tab = el("button", "btn", "📟 Das ist ein weiteres Tablet"); tab.addEventListener("click", () => closeDialog("__tablet")); box.appendChild(tab);
+    dialog("📱 KIRA einrichten", ["Wessen Gerät ist das?", box], [{ label: "Abbrechen", value: null }]).then(resolve);
+  });
+  if (!pick) return false;
+  const profiles = S.profiles.filter(p => p.household).concat((cfg.m || []).map(x => Object.assign({ prompt: x.kid ? KID_PROMPT : "", ha: false, voice: { s: [] } }, memberById(x.id) || {}, x)));
+  Object.assign(S, {
+    serverUrl: cfg.u || S.serverUrl, serverToken: cfg.t || S.serverToken, serverClaude: !!(cfg.u && cfg.t) && !S.key, serverSync: !!(cfg.u && cfg.t),
+    ntfyServer: cfg.n || S.ntfyServer, ntfyTopic: cfg.c || S.ntfyTopic, calEnabled: !!cfg.cal && !!cfg.u, calName: cfg.cn || S.calName,
+    location: cfg.loc || S.location, lang: cfg.lang || S.lang, profiles,
+    deviceRole: pick === "__tablet" ? "tablet" : "phone", deviceMember: pick === "__tablet" ? "" : pick
+  });
+  if (S.deviceRole === "phone") Object.assign(S, { wakeEnabled: false, idleMinutes: 0, briefing: false, motion: false, splitView: false, notesAnnounce: false });
+  saveS();
+  const me = memberById(S.deviceMember);
+  const info = [el("p", "note", "✅ Fertig" + (me ? " – hallo " + me.name + "!" : "") + " Listen, Rezepte, Pinnwand" + (S.calEnabled ? " und Kalender" : "") + " sind jetzt verbunden.")];
+  if (S.ntfyTopic && me) {
+    info.push(el("p", "note", "Für Push-Nachrichten: App „ntfy“ installieren → ＋ → diese zwei Kanäle abonnieren:"));
+    const code = el("div", "code-box"); code.textContent = S.ntfyTopic + "\n" + memberTopic(me); info.push(code);
+    const a = el("a", "btn", "ntfy-App öffnen"); a.href = "ntfy://" + (S.ntfyServer || "https://ntfy.sh").replace(/^https:\/\//, "") + "/" + memberTopic(me); info.push(a);
+  }
+  info.push(el("p", "note", "Tipp: Im Browser-Menü „Zum Startbildschirm hinzufügen“."));
+  await infoDialog("📱 Eingerichtet", info);
+  if (syncReady()) syncNow();
+  return true;
+}
+
+/* Geteilte Links (Handy: „Teilen → KIRA“) als Rezept importieren */
+function sharedRecipeFromUrl() {
+  const q = new URLSearchParams(location.search);
+  const raw = q.get("url") || q.get("text") || "";
+  const url = (raw.match(/https?:\/\/\S+/) || [])[0];
+  if (!url) return null;
+  history.replaceState(null, "", location.pathname);
+  return url;
+}

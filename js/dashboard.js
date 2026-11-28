@@ -13,7 +13,7 @@ async function dashOpen() {
   $("dash").classList.remove("sleeping");
   dashSince = Date.now();
   wakePause();
-  renderDashClock(); renderDashTimers(); renderDashShop(); renderDashPlan(); renderDashCalendar(); applyNight();
+  renderDashClock(); renderDashTimers(); renderDashShop(); renderDashPlan(); renderDashCalendar(); renderNotes(); renderCalendar(); applyNight();
   motionStart();
   refreshDashWeather();
   await loadDashPhotos();
@@ -121,6 +121,7 @@ function sideVisible() { return document.body.classList.contains("split") && get
 let sideWeatherAsked = 0;
 function renderSide() {
   if (!sideVisible()) return;
+  if (typeof renderNotes === "function") { renderNotes(); renderCalendar(); }
   const now = new Date();
   $("sClock").textContent = now.toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" });
   $("sDate").textContent = now.toLocaleDateString("de-AT", { weekday: "long", day: "numeric", month: "long" });

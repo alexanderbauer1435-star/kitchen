@@ -3,9 +3,11 @@
    KIRA – Claude-API (Streaming + Prompt Caching), Werkzeuge, Ablauf
    ============================================================ */
 
-function apiHeaders() {
-  if (serverClaude()) return { "content-type": "application/json", "x-kira-token": S.serverToken, "anthropic-version": "2023-06-01" };
-  return { "content-type": "application/json", "x-api-key": S.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" };
+function apiHeaders(beta) {
+  const h = serverClaude() ? { "content-type": "application/json", "x-kira-token": S.serverToken, "anthropic-version": "2023-06-01" }
+    : { "content-type": "application/json", "x-api-key": S.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" };
+  if (beta) h["anthropic-beta"] = beta;
+  return h;
 }
 function claudeReady() { return !!S.key || serverClaude(); }
 async function apiError(r) {
@@ -52,8 +54,13 @@ const T_RECIPE = { name: "show_recipe",
     steps: { type: "array", items: { type: "object", properties: { text: { type: "string" }, timer_minutes: { type: "number" } }, required: ["text"] } } },
     required: ["title", "servings", "ingredients", "steps"] } };
 const T_BOOK = { name: "recipe_book",
-  description: "Rezeptbuch mit Lieblingsrezepten der Familie: list, open (Titel), save_current (das gerade offene Rezept speichern), delete (Titel).",
-  input_schema: { type: "object", properties: { action: { type: "string", enum: ["list", "open", "save_current", "delete"] }, title: { type: "string" } }, required: ["action"] } };
+  description: "Rezeptbuch mit Lieblingsrezepten der Familie: list, open (Titel), save_current (das gerade offene Rezept speichern), save (ein neues Rezept aus Link, Foto oder Gespräch vollständig speichern – recipe mit title, servings, ingredients, steps, source), delete (Titel).",
+  input_schema: { type: "object", properties: { action: { type: "string", enum: ["list", "open", "save_current", "save", "delete"] }, title: { type: "string" },
+    recipe: { type: "object", properties: {
+      title: { type: "string" }, servings: { type: "integer" }, source: { type: "string", description: "Link oder Buch/Seite" },
+      ingredients: { type: "array", items: { type: "object", properties: { amount: { type: "number" }, unit: { type: "string" }, name: { type: "string" } }, required: ["name"] } },
+      steps: { type: "array", items: { type: "object", properties: { text: { type: "string" }, timer_minutes: { type: "number" } }, required: ["text"] } } },
+      required: ["title", "ingredients", "steps"] } }, required: ["action"] } };
 const T_PLAN = { name: "meal_plan",
   description: "Wochenplan fürs Essen. set/remove mit entries [{date, dish}] – date als YYYY-MM-DD, 'heute', 'morgen' oder Wochentag; get = Plan der nächsten 7 Tage; clear = alles löschen (nur auf Wunsch). Zutaten für den Plan danach mit shopping_list add auf die Liste setzen, wenn gewünscht.",
   input_schema: { type: "object", properties: {
@@ -85,10 +92,13 @@ const T_PANTRY = { name: "pantry",
     items: { type: "array", items: { type: "object", properties: { name: { type: "string" }, quantity: { type: "string" }, location: { type: "string", enum: ["kuehlschrank", "tiefkuehler", "vorrat"] }, expires: { type: "string" } }, required: ["name"] } },
     days: { type: "integer" } }, required: ["action"] } };
 
-let webSearchDisabled = false;
+let webSearchDisabled = false, webFetchDisabled = false, webFetchBeta = "web-fetch-2025-09-10", turnHasUrl = false;
 function buildTools(p) {
-  const t = [T_WEATHER, T_TIMER, T_REMINDER, T_WEBSITE, T_SHOP, T_RECIPE, T_BOOK, T_PLAN, T_PANTRY, T_RADIO];
+  const t = [T_WEATHER, T_TIMER, T_REMINDER, T_WEBSITE, T_SHOP, T_RECIPE, T_BOOK, T_PLAN, T_PANTRY, T_RADIO, T_MESSAGE, T_NOTES];
+  if (calReady()) t.push(T_CAL);
+  if (members().length) t.push(T_SPEAKER);
   if (p.ha && haReady()) t.push(T_HA_FIND, T_HA_CTRL);
+  if (S.webFetch && turnHasUrl && !webFetchDisabled) t.push({ type: "web_fetch_20250910", name: "web_fetch", max_uses: 3, max_content_tokens: 12000 });
   if (p.web && S.webSearch && !webSearchDisabled) {
     t.push({ type: "web_search_20250305", name: "web_search", max_uses: 3,
       user_location: { type: "approximate", city: S.location || "Wien", country: (S.country || "AT").toUpperCase(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Vienna" } });
@@ -101,20 +111,25 @@ async function runTool(name, input) {
     case "timer": return toolTimer(input);
     case "reminder": return toolReminder(input);
     case "open_website": return toolWebsite(input);
-    case "shopping_list": return toolShopping(input);
+    case "shopping_list": return (input.action === "clear_all" && speakerGate("shopping_clear_all")) || toolShopping(input);
     case "show_recipe": return toolRecipe(input);
     case "recipe_book": return toolRecipeBook(input);
-    case "meal_plan": return toolMealPlan(input);
+    case "meal_plan": return (input.action === "clear" && speakerGate("plan_clear")) || toolMealPlan(input);
     case "radio": return toolRadio(input);
     case "pantry": return toolPantry(input);
     case "smarthome_find": return toolHaFind(input);
-    case "smarthome_control": return toolHaControl(input);
+    case "smarthome_control": return speakerGate("smarthome_control") || toolHaControl(input);
+    case "calendar": return toolCalendar(input);
+    case "family_message": return toolFamilyMessage(input);
+    case "pinboard": return toolPinboard(input);
+    case "set_speaker": return toolSetSpeaker(input);
   }
   return { fehler: "Unbekanntes Werkzeug" };
 }
 const TOOL_STATUS = { get_weather: "Hole das Wetter …", timer: "Stelle den Timer …", reminder: "Speichere die Erinnerung …", open_website: "Bereite den Link vor …",
   shopping_list: "Aktualisiere die Einkaufsliste …", show_recipe: "Öffne den Koch-Modus …", recipe_book: "Schaue ins Rezeptbuch …", meal_plan: "Aktualisiere den Wochenplan …",
-  smarthome_find: "Suche Geräte …", smarthome_control: "Schalte …", radio: "Stelle das Radio ein …", pantry: "Schaue in den Vorrat …" };
+  smarthome_find: "Suche Geräte …", smarthome_control: "Schalte …", radio: "Stelle das Radio ein …", pantry: "Schaue in den Vorrat …",
+  calendar: "Schaue in den Familienkalender …", family_message: "Hänge die Nachricht an die Pinnwand …", pinboard: "Schaue auf die Pinnwand …", set_speaker: "Merke mir, wer spricht …" };
 
 /* System-Prompt: bleibt innerhalb eines Tages gleich → wird zwischengespeichert (Prompt Caching).
    Uhrzeit, Koch-Schritt usw. kommen pro Frage als Kontext in die Nachricht. */
@@ -133,10 +148,22 @@ Werkzeuge:
 - Vorrat und Ablaufdaten: pantry. „Was muss weg?“ → pantry expiring, dann passende Gerichte vorschlagen. Fotos vom Einkauf → erkannte Lebensmittel mit geschätztem oder lesbarem Ablaufdatum per pantry add eintragen.
 - Radio oder Musik: radio.
 - Fotos von Kühlschrank oder Zutaten: erkannte Zutaten kurz nennen und 2–3 passende Gerichte vorschlagen; auf Wunsch show_recipe.
-- Etwas im Browser ansehen: open_website.`;
+- Etwas im Browser ansehen: open_website.
+- „Sag den Kindern …“, „Schreib Papa, dass …“, „Erinner alle …“: family_message (Pinnwand am Tablet + Push am Handy). Pinnwand lesen/abhaken: pinboard.
+- Rezept aus einem Link oder Foto (Kochbuch, Zettel): vollständig erfassen${S.webFetch ? " (Links mit web_fetch abrufen)" : ""} und mit recipe_book save speichern; danach kurz Titel und Portionen nennen und anbieten, den Koch-Modus zu öffnen. Nichts erfinden – Fehlendes sinnvoll ergänzen und das sagen.
+- Wochenplanung: zuerst pantry list (was weg muss, zuerst verwenden), dann abwechslungsreiche Gerichte passend zu Vorlieben, Zeit und Budget mit meal_plan set eintragen; auf Wunsch fehlende Zutaten (Mengen für alle Personen, zusammengefasst) mit shopping_list add. Danach in 2–3 Sätzen zusammenfassen statt alles vorzulesen.`;
+  if (calReady()) s += "\n- Familienkalender (auch auf allen Handys): calendar. „Was steht an?“ → list. Neue Termine mit add (Datum immer als YYYY-MM-DD, for = für wen). Löschen nur nach Rückfrage. reminder nur für einen Alarm hier am Gerät.";
   if (p.ha && haReady()) s += "\n- Smart Home: erst smarthome_find, dann smarthome_control. Nur schalten, was ausdrücklich gewünscht ist.";
   if (p.web && S.webSearch && !webSearchDisabled) s += "\n- Aktuelle Infos (Nachrichten, Öffnungszeiten, Ergebnisse, Preise): web_search, dann knapp zusammenfassen.";
   s += "\nWenn du etwas nicht sicher weißt, sag das ehrlich.";
+  const fam = members();
+  if (fam.length) {
+    s += "\n\nFamilie: " + fam.map(m => m.name + (m.kid ? " (Kind)" : "") + (m.aliases ? " – auch „" + m.aliases + "“" : "")).join(", ") + "." +
+      "\nWer gerade spricht, steht im Kontext (an der Stimme erkannt, am Bildschirm gewählt, Handy der Person oder unklar). Sprich die Person ab und zu mit Namen an. " +
+      "Ist der Sprecher unklar, antworte einfach normal – frag nur kurz „Wer spricht gerade?“, wenn es wirklich darauf ankommt (z. B. „meine Termine“, „erinner mich“, Nachrichten in jemandes Namen, Smart Home, Dinge nur für Erwachsene) oder ein Werkzeug danach verlangt. Nennt jemand seinen Namen, rufe set_speaker auf.";
+  }
+  if (S.foodPrefs) s += "\nEssensvorlieben der Familie: " + S.foodPrefs;
+  s += "\nHaushalt: " + (S.planPeople || 4) + " Personen" + (S.planMaxMinutes ? ", werktags max. " + S.planMaxMinutes + " Minuten Kochzeit" : "") + (S.planBudget ? ", Essensbudget ca. " + S.planBudget + " € pro Woche" : "") + ".";
   if (p.kid) s += "\n\n" + (p.prompt || KID_PROMPT);
   else if (p.prompt) s += "\n\nZusätzliche Anweisungen für dieses Profil: " + p.prompt;
   if (kidMode && KID_MODES[kidMode]) s += "\n\n" + KID_MODES[kidMode].prompt;
@@ -144,6 +171,9 @@ Werkzeuge:
 }
 function turnContext() {
   const parts = ["Uhrzeit: " + new Date().toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" })];
+  if (members().length) { const sp = speakerInfo(); if (sp.text) parts.push("Sprecher: " + sp.text); }
+  if (calReady()) { const c = calSpoken(todayIso()); if (c) parts.push("Termine heute: " + c); }
+  const on = openNotes(); if (on.length) parts.push("Pinnwand: " + on.length + " offene Nachricht" + (on.length > 1 ? "en" : ""));
   if (recipe) { const st = recipe.steps[recipe.step]; parts.push("Koch-Modus offen: „" + recipe.title + "“, " + recipe.servings + " Portionen, Schritt " + (recipe.step + 1) + "/" + recipe.steps.length + ": " + st.text); }
   const running = [...timers.values()].filter(t => !t.done);
   if (running.length) parts.push("Laufende Timer: " + running.map(t => t.label + " (noch " + spokenTime(Math.ceil((t.end - Date.now()) / 1000)) + ")").join(", "));
@@ -171,7 +201,8 @@ async function streamClaude(model, p, messages, h) {
     tools: buildTools(p),
     messages: withCachePoint(messages)
   };
-  const r = await fetch(apiBase() + "/messages", { method: "POST", headers: apiHeaders(), body: JSON.stringify(body) });
+  const usesFetch = body.tools.some(t => t.type && t.type.startsWith("web_fetch"));
+  const r = await fetch(apiBase() + "/messages", { method: "POST", headers: apiHeaders(usesFetch ? webFetchBeta : null), body: JSON.stringify(body) });
   if (!r.ok) throw await apiError(r);
   const reader = r.body.getReader(), dec = new TextDecoder();
   const blocks = [], json = {}, msg = { usage: {}, stop_reason: null };
@@ -236,13 +267,16 @@ async function routeInput(text) {
     if (!wasSpeaking && radioIsOn()) radioStop();
     setStatus("Okay."); return;
   }
+  // „Ich bin Lena“ / „Hier ist Papa, …“ – merkt sich den Sprecher
+  if (members().length) { const intro = vidHandleIntro(text); if (intro) { if (intro.handled) return; text = intro.rest; } }
   if (!busy) {
     try { if (await tryLocalCommand(text)) return; } catch (e) { console.warn(e); }
   }
   handleInput(text);
 }
 
-async function handleInput(text, image) {
+async function handleInput(text, image, opts) {
+  opts = opts || {};
   if (busy) return;
   if (!claudeReady()) { addSystem("Bitte zuerst den API-Key in den Einstellungen eintragen."); openSettings(); return; }
   stopListening(); stopSpeaking(); wakePause();
@@ -259,7 +293,8 @@ async function handleInput(text, image) {
   }
   if (bd.note) add("warn", "ℹ️ " + bd.note);
 
-  const u = add("user", text || "");
+  turnHasUrl = /https?:\/\/\S+/.test(text || "") || turns.slice(-2).some(t => JSON.stringify(t[0].content).match(/https?:\/\//));
+  const u = add("user", opts.label || text || "");
   const content = [{ type: "text", text: turnContext() }];
   if (image) {
     const img = el("img"); img.src = image.preview; u.prepend(img);
@@ -286,7 +321,7 @@ async function handleInput(text, image) {
     },
     onTextEnd: () => { const r = takeSentences(pending, true); pending = ""; say(r.out); }
   };
-  const model = bd.model;
+  const model = opts.model && bd.model === p.model && !p.kid ? opts.model : bd.model;
 
   try {
     for (let step = 0; step < 8; step++) {
@@ -296,6 +331,12 @@ async function handleInput(text, image) {
         if (e.status === 400 && /web.?search/i.test(e.raw || "") && !webSearchDisabled) {
           webSearchDisabled = true;
           add("warn", "ℹ️ Websuche ist für deinen API-Key nicht freigeschaltet (Claude Console → Settings → Privacy). Ich antworte ohne.");
+          step--; continue;
+        }
+        if (e.status === 400 && /anthropic-beta|beta header/i.test(e.raw || "") && webFetchBeta) { webFetchBeta = null; step--; continue; }
+        if (e.status === 400 && /web.?fetch/i.test(e.raw || "") && !webFetchDisabled) {
+          webFetchDisabled = true;
+          add("warn", "ℹ️ Seiten abrufen (Web Fetch) ist für deinen API-Key nicht freigeschaltet. Ich versuche es ohne.");
           step--; continue;
         }
         throw e;

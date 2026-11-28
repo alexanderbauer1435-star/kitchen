@@ -12,13 +12,17 @@ const FIELDS = {   // Eingabefeld-ID → Einstellung
   sTdToken: "todoistToken", sTdProject: "todoistProject", sHaUrl: "haUrl", sHaToken: "haToken",
   sBudget: "budget", sBudgetAction: "budgetAction", sSleep: "sleepMinutes",
   sBriefTime: "briefingTime", sBriefDays: "briefingDays", sBriefRadio: "briefingRadio",
-  sSrvUrl: "serverUrl", sSrvToken: "serverToken"
+  sSrvUrl: "serverUrl", sSrvToken: "serverToken",
+  sVoiceTrust: "voiceTrust", sWakeEngine: "wakeEngine", sPvKey: "pvKey", sPvSens: "pvSensitivity",
+  sRole: "deviceRole", sRoleMember: "deviceMember", sNtfyServer: "ntfyServer", sNtfyTopic: "ntfyTopic",
+  sCalName: "calName", sFoodPrefs: "foodPrefs", sPlanPeople: "planPeople", sPlanBudget: "planBudget", sPlanMax: "planMaxMinutes"
 };
 const CHECKS = { sWeb: "webSearch", sConvo: "convo", sKeepAwake: "keepAwake", sTts: "tts", sWake: "wakeEnabled", sNight: "nightDim",
   sBigView: "bigView", sSplit: "splitView", sLocal: "localCommands", sMotion: "motion",
-  sBriefing: "briefing", sBriefMotion: "briefingWaitMotion", sBriefNews: "briefingNews", sSrvClaude: "serverClaude", sSrvSync: "serverSync" };
-const NUMERIC = new Set(["rate", "idleMinutes", "photoSeconds", "nightFrom", "nightTo", "budget", "sleepMinutes"]);
-let draftProfiles = null;
+  sBriefing: "briefing", sBriefMotion: "briefingWaitMotion", sBriefNews: "briefingNews", sSrvClaude: "serverClaude", sSrvSync: "serverSync",
+  sVoiceId: "voiceId", sVoiceTap: "voiceTap", sNtfyListen: "ntfyListen", sNotesAnnounce: "notesAnnounce", sCalEnabled: "calEnabled", sWebFetch: "webFetch" };
+const NUMERIC = new Set(["rate", "idleMinutes", "photoSeconds", "nightFrom", "nightTo", "budget", "sleepMinutes", "voiceTrust", "pvSensitivity", "planPeople", "planMaxMinutes"]);
+let draftProfiles = null, draftPvKeyword = null;
 
 async function openSettings() {
   if (claudeReady() && !(await requirePin("Einstellungen sind mit der Eltern-PIN geschützt."))) return;
@@ -28,7 +32,12 @@ async function openSettings() {
   $("rateVal").textContent = Number(S.rate).toFixed(2);
   $("originHint").textContent = location.origin;
   draftProfiles = JSON.parse(JSON.stringify(S.profiles));
-  renderProfilesEditor();
+  draftPvKeyword = null;
+  renderProfilesEditor(); fillRoleMembers(); showWakeFields(); showRoleFields(); renderPvStatus();
+  $("sVoiceTrust").value = String(S.voiceTrust); $("sPvSens").value = String(S.pvSensitivity);
+  $("voiceIdNote").textContent = S.voiceTapBroken ? "Hinweis: Auf diesem Gerät teilt sich das Mikrofon nicht mit der Google-Erkennung – für die Stimmerkennung das Offline-Aktivierungswort verwenden." : "";
+  ["calResult", "ntfyResult"].forEach(id => $(id).textContent = "");
+  if (S.calEnabled && calReady()) calStatus().then(t => { $("calResult").textContent = t; }).catch(() => {});
   showProviderFields();
   renderUsage(); fetchElevenSub(true);
   $("photoCount").textContent = await photoCount();
@@ -67,7 +76,14 @@ $("saveBtn").addEventListener("click", () => {
     infoDialog("Home Assistant", ["Die App läuft über https – der Browser blockiert dann http-Adressen. Bitte die https-Adresse von Home Assistant verwenden (z. B. Nabu Casa)."]);
   }
   const keyChanged = o.key !== S.key, tdChanged = o.todoistToken !== S.todoistToken || o.todoistProject !== S.todoistProject;
+  const pvChanged = o.wakeEngine !== S.wakeEngine || o.pvKey !== S.pvKey || o.pvSensitivity !== S.pvSensitivity || draftPvKeyword != null || o.wakeEnabled !== S.wakeEnabled;
+  const ntfyChanged = o.ntfyTopic !== S.ntfyTopic || o.ntfyServer !== S.ntfyServer || o.ntfyListen !== S.ntfyListen;
+  if (o.voiceTap && !S.voiceTap) S.voiceTapBroken = false;
+  if (o.ntfyServer && !/^https:\/\//.test(o.ntfyServer)) o.ntfyServer = "https://ntfy.sh";
   Object.assign(S, o);
+  if (draftPvKeyword != null) { S.pvKeyword = draftPvKeyword.data; S.pvKeywordName = draftPvKeyword.name; }
+  // Stimmproben, die während der Bearbeitung angelernt wurden, nicht verlieren
+  draftProfiles.forEach(p => { const live = memberById(p.id); if (live && live.voice && (!p.voice || vidSamples(live).length > vidSamples(p).length)) p.voice = live.voice; });
   S.profiles = draftProfiles.filter(p => p.name.trim());
   if (!S.profiles.length) S.profiles = JSON.parse(JSON.stringify(DEFAULT_PROFILES));
   if (!S.profiles.some(p => p.id === S.activeProfile)) S.activeProfile = S.profiles[0].id;
@@ -75,6 +91,8 @@ $("saveBtn").addEventListener("click", () => {
   wakeFatal = false; webSearchDisabled = false;
   if (tdChanged) { tdProjectId = null; tdSync(true); }
   if (syncReady()) syncNow();
+  if (pvChanged) pvRestart();
+  if (ntfyChanged) ntfyRestart();
   applyAll();
   closeSettings();
   if (!claudeReady()) { addSystem("Ohne API-Key kann ich nicht antworten."); return; }
@@ -173,31 +191,57 @@ $("resetUsageBtn").addEventListener("click", async () => {
 });
 $("clearChatBtn").addEventListener("click", () => { turns = []; chatInner.innerHTML = ""; curGroup = null; closeSettings(); showHome(); });
 
-/* ---------------- Profile-Editor ---------------- */
+/* ---------------- Familie (Profile + Stimmen) ---------------- */
 function renderProfilesEditor() {
   const box = $("profilesEditor"); box.innerHTML = "";
   draftProfiles.forEach((p, idx) => {
-    const c = el("div", "profile-card");
+    const c = el("div", "profile-card" + (p.household ? " household" : "") + (p.kid ? " kid" : ""));
+    c.appendChild(el("div", "pc-head", p.household ? "Gemeinsames Profil – gilt, wenn niemand erkannt wurde" : p.kid ? "Kind" : "Erwachsene Person"));
     const row1 = el("div", "row");
     row1.append(fieldInput("Symbol", p.emoji, v => p.emoji = v || "🙂", 4), fieldInput("Name", p.name, v => p.name = v));
+    if (!p.household) row1.append(fieldInput("Auch genannt (Komma)", p.aliases || "", v => p.aliases = v));
     const modelSel = el("select");
     for (const [id, info] of Object.entries(allModels())) { const o = el("option", null, info.label); o.value = id; modelSel.appendChild(o); }
     modelSel.value = p.model; modelSel.addEventListener("change", () => p.model = modelSel.value);
     const row2 = el("div", "row");
     row2.append(wrapField("Modell", modelSel), fieldInput("Budget/Monat in USD (0 = keins)", p.budget, v => p.budget = Number(v) || 0, null, "number"));
-    const ta = el("textarea"); ta.value = p.prompt || ""; ta.placeholder = "Zusätzliche Anweisungen, z. B. „Wir essen vegetarisch.“";
+    const ta = el("textarea"); ta.value = p.prompt || ""; ta.placeholder = p.kid ? "z. B. „Lena ist 8 und geht in die 3. Klasse.“" : "Zusätzliche Anweisungen, z. B. „Ich esse vegetarisch.“";
     ta.addEventListener("input", () => p.prompt = ta.value);
-    c.append(row1, row2, wrapField("Eigene Anweisungen für dieses Profil", ta),
-      toggleRow("Kinder-Profil (kindgerecht, Budget-Stopp, PIN zum Verlassen)", p.kid, v => p.kid = v),
+    c.append(row1, row2, wrapField("Eigene Anweisungen", ta));
+    if (!p.household) c.appendChild(fieldInput("E-Mail (für die Kalender-Freigabe, optional)", p.email || "", v => p.email = v, null, "email"));
+    c.append(
+      toggleRow("Kind (kindgerecht, Budget-Stopp, keine Erwachsenen-Aktionen)", p.kid, v => { p.kid = v; if (v && !p.prompt) p.prompt = KID_PROMPT; renderProfilesEditor(); }),
       toggleRow("Websuche erlaubt", p.web, v => p.web = v),
       toggleRow("Smart Home erlaubt", p.ha, v => p.ha = v));
-    if (draftProfiles.length > 1) {
-      const del = el("button", "btn danger", "Profil löschen");
+    if (!p.household) {
+      const n = vidSamples(memberById(p.id) || p).length || vidSamples(p).length;
+      const vr = el("div", "row");
+      const learn = el("button", "btn" + (n ? "" : " primary"), "🎙️ Stimme anlernen" + (n ? " (" + n + " Proben)" : ""));
+      learn.addEventListener("click", async () => { if (!p.name.trim()) return; ensureLiveMember(p); await enrollVoice(p, () => renderProfilesEditor()); });
+      vr.appendChild(learn);
+      if (n) {
+        const clr = el("button", "btn danger", "Stimmproben löschen");
+        clr.addEventListener("click", async () => {
+          if (!(await confirmDialog("Stimmproben löschen?", "Die Stimme von " + p.name + " muss danach neu angelernt werden.", "Löschen"))) return;
+          p.voice = { s: [] }; const live = memberById(p.id); if (live) { live.voice = { s: [] }; saveS(); } renderProfilesEditor();
+        });
+        vr.appendChild(clr);
+      }
+      c.appendChild(vr);
+      if (S.ntfyTopic) c.appendChild(el("div", "note", "Push-Kanal am Handy: " + memberTopic(p)));
+    }
+    if (!p.household && draftProfiles.length > 1) {
+      const del = el("button", "btn danger", "Person entfernen");
       del.addEventListener("click", () => { draftProfiles.splice(idx, 1); renderProfilesEditor(); });
       c.appendChild(del);
     }
     box.appendChild(c);
   });
+}
+/* Neue Person sofort übernehmen, damit die Stimmproben einen Platz haben */
+function ensureLiveMember(p) {
+  if (!memberById(p.id)) { S.profiles.push(JSON.parse(JSON.stringify(p))); }
+  const live = memberById(p.id); live.voice = live.voice || p.voice || { s: [] }; p.voice = live.voice; saveS();
 }
 function wrapField(label, input) { const f = el("div", "field"); f.append(el("label", null, label), input); return f; }
 function fieldInput(label, value, onChange, maxLen, type) {
@@ -210,36 +254,44 @@ function toggleRow(label, value, onChange) {
   cb.addEventListener("change", () => onChange(cb.checked));
   r.append(el("span", null, label), cb); return r;
 }
-$("addProfile").addEventListener("click", () => {
-  draftProfiles.push({ id: "p" + Date.now().toString(36), name: "Neues Profil", emoji: "🙂", model: CHEAP_MODEL, budget: 0, kid: false, web: true, ha: true, prompt: "" });
-  renderProfilesEditor();
-});
-
-/* ---------------- Profil wechseln ---------------- */
-function renderProfileBtn() { const p = profile(); $("profileBtn").textContent = p.emoji + " " + p.name + " ▾"; }
-$("profileBtn").addEventListener("click", e => {
-  e.stopPropagation();
-  const m = $("profileMenu"); m.innerHTML = "";
-  S.profiles.forEach(p => {
-    const b = el("button", p.id === S.activeProfile ? "active" : "", p.emoji + "  " + p.name + (p.kid ? "  · Kinder" : ""));
-    b.addEventListener("click", () => { m.classList.remove("open"); switchProfile(p.id); });
-    m.appendChild(b);
-  });
-  const r = $("profileBtn").getBoundingClientRect();
-  m.style.left = Math.min(r.left, window.innerWidth - 240) + "px"; m.style.top = (r.bottom + 6) + "px";
-  m.classList.add("open");
-});
-document.addEventListener("click", e => { if (!e.target.closest("#profileMenu")) $("profileMenu").classList.remove("open"); });
-async function switchProfile(id) {
-  if (id === S.activeProfile) return;
-  if (profile().kid && !(await requirePin("Zum Verlassen des Kinder-Profils bitte die Eltern-PIN eingeben."))) return;
-  S.activeProfile = id; saveS();
-  turns = []; kidMode = null;
-  applyAll();
-  const p = profile();
-  showHome();
-  addSystem(p.emoji + " Profil „" + p.name + "“ aktiv · " + modelInfo(p.model).short + (p.budget > 0 ? " · Budget $" + Number(p.budget).toFixed(2) + "/Monat" : ""));
+function newMember(kid) {
+  return { id: "p" + Date.now().toString(36), name: kid ? "Kind" : "Neue Person", emoji: kid ? "🧒" : "🙂", aliases: "", email: "", model: CHEAP_MODEL,
+    budget: kid ? 1 : 0, kid: !!kid, web: !kid, ha: !kid, prompt: kid ? KID_PROMPT : "", voice: { s: [] } };
 }
+$("addProfile").addEventListener("click", () => { draftProfiles.push(newMember(false)); renderProfilesEditor(); });
+$("addKid").addEventListener("click", () => { draftProfiles.push(newMember(true)); renderProfilesEditor(); });
+$("voiceTestBtn").addEventListener("click", () => testVoiceId());
+
+/* Aktivierungswort-Felder */
+$("sWakeEngine").addEventListener("change", showWakeFields);
+function showWakeFields() { const v = $("sWakeEngine").value; document.querySelectorAll("[data-wake]").forEach(n => n.hidden = n.dataset.wake !== v); }
+$("pvFileBtn").addEventListener("click", () => $("pvFile").click());
+$("pvFile").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+  if (!/\.ppn$/i.test(f.name) || f.size > 200000) { $("pvFileName").textContent = "❌ Bitte die .ppn-Datei aus der Picovoice Console wählen."; return; }
+  const buf = new Uint8Array(await f.arrayBuffer()); let bin = "";
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  draftPvKeyword = { name: f.name, data: btoa(bin) };
+  $("pvFileName").textContent = "✓ " + f.name + " (wird beim Speichern übernommen)";
+});
+function renderPvStatus() {
+  $("pvFileName").textContent = S.pvKeywordName ? "✓ " + S.pvKeywordName : "noch keine Datei";
+  const st = { on: "✅ Läuft – hört offline auf „Kira“.", paused: "⏸ Bereit (gerade pausiert).", loading: "⏳ Wird geladen …", error: "❌ " + pvError, off: pvConfigured() ? "Aus" : "" }[pvState] || "";
+  $("pvStatus").textContent = S.wakeEngine === "picovoice" ? st : "";
+}
+
+/* Gerät: Tablet oder Handy */
+$("sRole").addEventListener("change", showRoleFields);
+function showRoleFields() { $("roleMemberField").hidden = $("sRole").value !== "phone"; }
+function fillRoleMembers() {
+  const sel = $("sRoleMember"); sel.innerHTML = "";
+  members().forEach(m => { const o = el("option", null, m.emoji + " " + m.name); o.value = m.id; sel.appendChild(o); });
+  sel.value = S.deviceMember || (members()[0] || {}).id || "";
+}
+
+/* ---------------- Wer spricht? (Kopfzeile) ---------------- */
+$("profileBtn").addEventListener("click", e => { e.stopPropagation(); openSpeakerMenu(); });
+document.addEventListener("click", e => { if (!e.target.closest("#profileMenu")) $("profileMenu").classList.remove("open"); });
 
 /* ---------------- Schalter in der Kopfzeile ---------------- */
 $("wakeBtn").addEventListener("click", () => {
@@ -261,5 +313,7 @@ $("fsBtn").addEventListener("click", () => {
 
 function applyAll() {
   renderTtsUsage(); fetchElevenSub(false);
+  document.body.classList.toggle("phone-role", S.deviceRole === "phone");
   renderProfileBtn(); fillModelSelects(); renderUsage(); renderMute(); renderWake(); renderShop(); renderQuick(); applyView(); applyWakeLock();
+  renderNotes(); renderCalendar();
 }

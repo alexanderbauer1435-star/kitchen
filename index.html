@@ -81,6 +81,8 @@
     <div id="sDate"></div>
     <div id="sWeather" class="side-card" hidden></div>
     <div id="sTimers"></div>
+    <div id="sNotes" class="side-card notes-card" hidden></div>
+    <div id="sCalendar" class="side-card" hidden></div>
     <div id="sReminders" class="side-card" hidden></div>
     <div id="sRadio" class="side-card" hidden></div>
     <div id="sPantry" class="side-card warn-card" hidden></div>
@@ -154,6 +156,7 @@
 <!-- Rezeptbuch -->
 <aside id="book" class="drawer">
   <div class="drawer-head"><h2>📖 Rezeptbuch</h2><button class="iconbtn" data-close="book">✕</button></div>
+  <div class="row"><button class="btn" id="bookImportLink">🔗 Link importieren</button><button class="btn" id="bookImportPhoto">📷 Kochbuch-Foto</button></div>
   <ul id="bookList" class="plain-list"></ul>
   <div id="bookEmpty" class="note">Noch keine Lieblingsrezepte. Im Koch-Modus mit ⭐ speichern oder sag „Kira, speicher das Rezept“.</div>
 </aside>
@@ -161,8 +164,9 @@
 <!-- Wochenplan -->
 <aside id="plan" class="drawer">
   <div class="drawer-head"><h2>🗓 Wochenplan</h2><button class="iconbtn" data-close="plan">✕</button></div>
+  <button class="btn primary" id="planAuto">✨ Woche planen lassen</button>
   <div id="planDays"></div>
-  <button class="btn primary" id="planToShop">🛒 Zutaten der Woche auf die Einkaufsliste</button>
+  <button class="btn" id="planToShop">🛒 Zutaten der Woche auf die Einkaufsliste</button>
   <div class="note">Tipp: „Kira, plan für Mittwoch Spaghetti Bolognese ein“ oder „Mach uns einen Wochenplan, vegetarisch“.</div>
 </aside>
 
@@ -241,6 +245,8 @@
     </div>
     <div class="dash-side">
       <div id="dTimers"></div>
+      <div id="dNotes" class="dash-card notes-card" hidden></div>
+      <div id="dEvents" class="dash-card" hidden></div>
       <div id="dRem" class="dash-card" hidden></div>
       <div id="dPlan" class="dash-card" hidden></div>
       <div id="dShop" class="dash-card"></div>
@@ -300,9 +306,17 @@
     </details>
 
     <details>
-      <summary>👨‍👩‍👧 Profile &amp; Budget</summary>
+      <summary>👨‍👩‍👧 Familie, Stimmen &amp; Budget</summary>
+      <div class="note">Lege jedes Familienmitglied an und lerne die Stimme an (6 kurze Sätze). KIRA erkennt dann, wer spricht, und verwendet dessen Einstellungen. Ist sie nicht sicher, nimmt sie das gemeinsame Profil und fragt nur nach, wenn es darauf ankommt (persönliche Termine, Nachrichten, Smart Home). Die Stimmmerkmale bleiben auf diesem Gerät.</div>
       <div id="profilesEditor"></div>
-      <div class="row"><button class="btn" id="addProfile">＋ Profil hinzufügen</button></div>
+      <div class="row"><button class="btn" id="addProfile">＋ Person hinzufügen</button><button class="btn" id="addKid">＋ Kind hinzufügen</button></div>
+      <h4>Stimmerkennung</h4>
+      <div class="toggle"><span>Sprecher an der Stimme erkennen</span><input type="checkbox" id="sVoiceId"></div>
+      <div class="toggle"><span>Mikrofon parallel mithören (für die Erkennung ohne Offline-Aktivierungswort)</span><input type="checkbox" id="sVoiceTap"></div>
+      <div class="field"><label for="sVoiceTrust">Ab welcher Sicherheit gilt die Person als erkannt?</label>
+        <select id="sVoiceTrust"><option value="0.6">60 % – erkennt öfter, irrt öfter</option><option value="0.72">72 % – ausgewogen</option><option value="0.85">85 % – fragt öfter nach</option></select></div>
+      <div class="row"><button class="btn" id="voiceTestBtn">🎙️ Testen: Wer spricht?</button></div>
+      <div id="voiceIdNote" class="note"></div>
       <h4>Gesamtbudget pro Monat</h4>
       <div class="row">
         <div class="field"><label for="sBudget">Limit in USD (0 = kein Limit)</label><input type="number" id="sBudget" min="0" step="0.5"></div>
@@ -351,7 +365,18 @@
       <summary>👂 Aktivierungswort</summary>
       <div class="toggle"><span>Auf „Hey Kira“ hören (ohne Knopfdruck)</span><input type="checkbox" id="sWake"></div>
       <div class="field"><label for="sWakeWord">Aktivierungswort</label><input id="sWakeWord" placeholder="Kira"></div>
-      <div class="note">Experimentell: Chrome hört dafür dauernd mit und startet die Erkennung nach jeder Pause neu. Auf Android ist dabei oft ein kurzer Signalton zu hören, und der Akku wird stärker beansprucht – das Tablet sollte am Strom hängen. Im Koch-Modus reichen „weiter“ und „zurück“ ohne Aktivierungswort.</div>
+      <div class="field"><label for="sWakeEngine">Erkennung</label>
+        <select id="sWakeEngine"><option value="google">Google-Spracherkennung (ohne Einrichtung)</option><option value="picovoice">Offline am Tablet – Picovoice ⚡ (empfohlen)</option></select></div>
+      <div data-wake="google" class="note">Chrome hört dafür dauernd mit und startet die Erkennung nach jeder Pause neu. Auf Android ist dabei oft ein kurzer Signalton zu hören, und der Akku wird stärker beansprucht – das Tablet sollte am Strom hängen. Im Koch-Modus reichen „weiter“ und „zurück“ ohne Aktivierungswort.</div>
+      <div data-wake="picovoice">
+        <div class="note">„Hey Kira“ wird direkt am Tablet erkannt (Porcupine). Erst danach hört Google den eigentlichen Satz – keine Fehlstarts, kein Dauer-Piepen, und das Aktivierungswort dient der Stimmerkennung. Einrichtung (kostenlos für privat): <b>console.picovoice.ai</b> → Konto anlegen → AccessKey kopieren → „Porcupine“ → Wake Word „Hey Kira“, Sprache <b>Deutsch</b>, trainieren → Plattform <b>Web (WASM)</b> herunterladen → die .ppn-Datei hier auswählen.</div>
+        <div class="field"><label for="sPvKey">Picovoice AccessKey</label><input type="password" id="sPvKey" autocomplete="off"></div>
+        <div class="row"><button class="btn" id="pvFileBtn">📄 .ppn-Datei wählen</button><span class="note" id="pvFileName"></span></div>
+        <input type="file" id="pvFile" accept=".ppn" hidden>
+        <div class="field"><label for="sPvSens">Empfindlichkeit</label>
+          <select id="sPvSens"><option value="0.4">niedrig – weniger Fehlalarme</option><option value="0.6">mittel</option><option value="0.8">hoch – reagiert auch leise/weiter weg</option></select></div>
+        <div id="pvStatus" class="note"></div>
+      </div>
     </details>
 
     <details>
@@ -390,12 +415,51 @@
     </details>
 
     <details>
+      <summary>📅 Google-Familienkalender</summary>
+      <div class="note">KIRA legt in deinem Google-Konto einen eigenen Kalender an (z. B. „Familienkalender“) und darf nur diesen lesen und ändern – deine anderen Kalender bleiben unberührt. Er erscheint automatisch in der Google-Kalender-App am Handy und lässt sich mit der Familie teilen. Voraussetzung: der eigene KIRA-Server (unten) mit Google-Zugang – Anleitung im README.</div>
+      <div class="toggle"><span>Familienkalender verwenden</span><input type="checkbox" id="sCalEnabled"></div>
+      <div class="field"><label for="sCalName">Name des Kalenders</label><input id="sCalName" placeholder="Familienkalender"></div>
+      <div class="row"><button class="btn" id="calConnect">🔗 Mit Google verbinden</button><button class="btn" id="calSetup">📅 Kalender anlegen / prüfen</button></div>
+      <div class="row"><button class="btn" id="calShare">👥 Mit Familie teilen</button><button class="btn danger" id="calDisconnect">Trennen</button></div>
+      <div id="calResult" class="note"></div>
+    </details>
+
+    <details>
+      <summary>📱 Handys &amp; Pinnwand</summary>
+      <div class="note">„Sag den Kindern …“ landet auf der Pinnwand am Tablet und als Push-Nachricht am Handy (kostenlose App <b>ntfy</b>, Android &amp; iPhone). Auf den Handys kann außerdem KIRA selbst laufen – mit denselben Listen, Rezepten und dem Kalender (über den eigenen Server).</div>
+      <div class="field"><label for="sRole">Dieses Gerät ist</label>
+        <select id="sRole"><option value="tablet">das Küchen-Tablet</option><option value="phone">ein Handy</option></select></div>
+      <div class="field" id="roleMemberField"><label for="sRoleMember">Handy von</label><select id="sRoleMember"></select></div>
+      <h4>Push (ntfy)</h4>
+      <div class="field"><label for="sNtfyServer">ntfy-Server</label><input id="sNtfyServer" placeholder="https://ntfy.sh"></div>
+      <div class="field"><label for="sNtfyTopic">Familien-Kanal (wie ein Passwort – lang und zufällig)</label><input id="sNtfyTopic" autocomplete="off" placeholder="kira-…"></div>
+      <div class="row"><button class="btn" id="ntfyGen">🎲 Kanal erzeugen</button><button class="btn" id="ntfyTest">Test-Nachricht senden</button></div>
+      <div class="toggle"><span>Nachrichten von den Handys am Tablet anzeigen</span><input type="checkbox" id="sNtfyListen"></div>
+      <div class="toggle"><span>Neue Nachrichten laut vorlesen</span><input type="checkbox" id="sNotesAnnounce"></div>
+      <div id="ntfyResult" class="note"></div>
+      <h4>Handy verbinden</h4>
+      <div class="row"><button class="btn primary" id="phoneConnect">📱 QR-Code für ein Handy</button></div>
+      <div class="note">Der QR-Code enthält die KIRA-Adresse, den Server-Zugang und den Push-Kanal. Am Handy scannen → in Chrome öffnen → „Zum Startbildschirm“. Der Anthropic-Key wird nicht übertragen (die Handys nutzen den Server).</div>
+    </details>
+
+    <details>
       <summary>🛒 Einkaufsliste-Sync (Todoist)</summary>
       <div class="note">Mit Todoist landet die Einkaufsliste auch auf euren Handys (Todoist-App, kostenlos). Token: Todoist → Einstellungen → Integrationen → Entwickler.</div>
       <div class="field"><label for="sTdToken">Todoist API-Token</label><input type="password" id="sTdToken" autocomplete="off"></div>
       <div class="field"><label for="sTdProject">Projekt-Name</label><input id="sTdProject" placeholder="Einkauf"></div>
       <div class="row"><button class="btn" id="tdTest">Verbindung testen</button></div>
       <div id="tdResult" class="note"></div>
+    </details>
+
+    <details>
+      <summary>🥗 Essen &amp; Wochenplaner</summary>
+      <div class="field"><label for="sFoodPrefs">Vorlieben, Allergien, No-Gos</label><textarea id="sFoodPrefs" placeholder="z. B. Mama vegetarisch, Lena keine Pilze, Nussallergie, gern österreichisch, unter der Woche schnell"></textarea></div>
+      <div class="row">
+        <div class="field"><label for="sPlanPeople">Personen</label><input type="number" id="sPlanPeople" min="1" max="12"></div>
+        <div class="field"><label for="sPlanMax">max. Kochzeit werktags (Min.)</label><input type="number" id="sPlanMax" min="10" max="180" step="5"></div>
+        <div class="field"><label for="sPlanBudget">Budget/Woche (€, optional)</label><input id="sPlanBudget" placeholder="z. B. 120"></div>
+      </div>
+      <div class="toggle"><span>Rezepte aus Links importieren (Claude ruft die Seite ab)</span><input type="checkbox" id="sWebFetch"></div>
     </details>
 
     <details>
@@ -438,7 +502,7 @@
     </details>
 
     <div class="row"><button class="btn primary big" id="saveBtn">Speichern</button></div>
-    <div class="note center">KIRA · Kitchen Intelligence for Recipes &amp; Assistance · v5</div>
+    <div class="note center">KIRA · Kitchen Intelligence for Recipes &amp; Assistance · v6</div>
   </div>
 </div>
 
@@ -446,6 +510,8 @@
 <script src="js/store.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/voice.js"></script>
+<script src="js/voiceid.js"></script>
+<script src="js/wakepv.js"></script>
 <script src="js/radio.js"></script>
 <script src="js/tools.js"></script>
 <script src="js/recipe.js"></script>
@@ -456,6 +522,8 @@
 <script src="js/shopping.js"></script>
 <script src="js/dashboard.js"></script>
 <script src="js/backup.js"></script>
+<script src="js/calendar.js"></script>
+<script src="js/family.js"></script>
 <script src="js/claude.js"></script>
 <script src="js/briefing.js"></script>
 <script src="js/quick.js"></script>
