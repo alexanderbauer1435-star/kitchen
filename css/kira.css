@@ -86,7 +86,7 @@ body.bigview .turn .msg.user{font-size:1rem;opacity:.85}
 .b-line .e{font-size:1.4rem;line-height:1.2;width:30px;flex-shrink:0;text-align:center}
 
 /* ---------- Vorrat ---------- */
-.pantry-form{display:grid;grid-template-columns:1fr 90px;gap:8px}
+.pantry-form{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .pantry-form input,.pantry-form select{padding:11px 12px;background:var(--surface2);border:1px solid var(--line);border-radius:12px;color:var(--text);font-size:.95rem;outline:none;min-width:0;font-family:inherit}
 .pantry-form #pantryName{grid-column:1/-1}
 .pantry-form #pantryAdd{grid-column:1/-1}
@@ -352,3 +352,32 @@ details[open] summary::after{content:"▾"}
 #dash{background:radial-gradient(1100px 700px at 15% 10%,rgba(91,124,255,.28),transparent 60%),radial-gradient(900px 600px at 95% 90%,rgba(166,120,255,.22),transparent 60%),#05070c}
 body.at-home #quick{display:none}
 body.at-home #homeWrap{display:none}
+
+/* ================= UX-Runde 2 ================= */
+/* Fußleiste kompakter, damit mehr Platz für Antworten bleibt */
+@media (orientation:landscape) and (max-height:900px){
+  footer{padding:10px 16px 12px;gap:6px}
+  #micBtn{width:96px;height:96px;font-size:2.5rem}
+  .side{width:50px;height:50px;font-size:1.25rem}
+  #partial{min-height:0}
+}
+@media (min-width:1000px) and (orientation:landscape){ body.split #radioBar{display:none} }
+#status:empty{display:none}
+/* Seitenleiste: Radio mit Bedienung */
+.radio-row{display:flex;align-items:center;gap:6px}
+.radio-row .rn{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.radio-row .rv{min-width:38px;text-align:center;color:var(--muted);font-size:.82rem}
+.radio-row button{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface);cursor:pointer}
+#sRadio{cursor:default}
+/* Koch-Modus */
+.r-progress{height:6px;border-radius:4px;background:var(--surface2);overflow:hidden}
+.r-progress i{display:block;height:100%;width:0;background:var(--grad);transition:width .3s}
+.r-next{color:var(--muted);font-size:1rem;line-height:1.4;border-left:3px solid var(--line);padding-left:12px}
+.r-step{justify-content:flex-start;padding-top:28px}
+/* Einstellungen: Kopf bleibt sichtbar */
+.panel-head.sticky{position:sticky;top:-20px;z-index:2;background:var(--surface);margin:-20px -20px 0;padding:16px 20px;border-bottom:1px solid var(--line);border-radius:20px 20px 0 0}
+.ph-actions{display:flex;gap:8px;align-items:center}
+/* Wetterkarte: Link zurückhaltender */
+.card a.big{background:none;border:1px solid var(--line);color:var(--accent);font-weight:600;padding:10px 16px}
+.recipe-body{align-items:start}
+.r-ing{max-height:100%}

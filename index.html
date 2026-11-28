@@ -212,6 +212,7 @@
       <button class="btn" id="rToShop">🛒 Auf die Einkaufsliste</button>
     </div>
     <div class="r-step">
+      <div class="r-progress"><i id="rProg"></i></div>
       <div class="r-count" id="rCount"></div>
       <div class="r-text" id="rText"></div>
       <div class="r-nav">
@@ -220,6 +221,7 @@
         <button class="btn big primary" id="rNext">Weiter ▶</button>
       </div>
       <button class="btn big timer-btn" id="rTimer" hidden></button>
+      <div class="r-next" id="rNextPrev"></div>
       <div class="r-partial" id="rPartial"></div>
       <div class="note">Sag einfach „weiter“, „zurück“, „nochmal“, „Zutaten“, „für 6 Personen“ oder „Timer“.</div>
     </div>
@@ -262,9 +264,9 @@
 <!-- Einstellungen -->
 <div id="settings" class="modal">
   <div class="panel">
-    <div class="panel-head">
+    <div class="panel-head sticky">
       <h2>⚙️ Einstellungen</h2>
-      <button class="iconbtn" id="settingsClose">✕</button>
+      <div class="ph-actions"><button class="btn primary" id="saveTop">Speichern</button><button class="iconbtn" id="settingsClose" title="Schließen ohne Speichern">✕</button></div>
     </div>
 
     <details open>

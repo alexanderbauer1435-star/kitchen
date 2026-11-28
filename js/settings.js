@@ -39,6 +39,7 @@ async function openSettings() {
 }
 function closeSettings() { $("settings").classList.remove("open"); activity(); }
 $("settingsBtn").addEventListener("click", openSettings);
+$("saveTop").addEventListener("click", () => $("saveBtn").click());
 $("settingsClose").addEventListener("click", () => { if (claudeReady()) closeSettings(); });
 $("sRate").addEventListener("input", e => { $("rateVal").textContent = Number(e.target.value).toFixed(2); });
 $("sTtsProvider").addEventListener("change", showProviderFields);

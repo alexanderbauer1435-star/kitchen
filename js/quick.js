@@ -16,22 +16,15 @@ const KID_MODES = {
     start: "Erzähl mir bitte eine Gute-Nacht-Geschichte." }
 };
 
+/* Die Kacheln der Startseite ersetzen die frühere Chip-Leiste.
+   Unten erscheint nur noch der aktive Kinder-Modus – mit Knopf zum Beenden. */
 function renderQuick() {
   const q = $("quick"); q.innerHTML = "";
-  const p = profile();
-  const chip = (label, fn, active) => { const b = el("button", active ? "active" : "", label); b.addEventListener("click", () => { unlockAudio(); activity(); fn(); }); q.appendChild(b); };
-  if (p.kid) {
-    for (const [k, m] of Object.entries(KID_MODES)) chip(m.label, () => setKidMode(k), kidMode === k);
-    chip("🌤 Wetter", () => routeInput("Wie ist das Wetter?"));
-    chip("📻 Radio", radioPicker);
-  } else {
-    chip("🌤 Wetter", () => routeInput("Wie ist das Wetter?"));
-    chip("🗓 Wochenplan", () => openDrawer("plan"));
-    chip("📖 Rezepte", () => openDrawer("book"));
-    chip("🥫 Vorrat", () => openDrawer("pantry"));
-    chip("📻 Radio", radioPicker);
-    chip("🔔 Erinnerungen", () => openDrawer("remind"));
-  }
+  if (!kidMode || !KID_MODES[kidMode]) return;
+  const b = el("button", "active", KID_MODES[kidMode].label + "-Modus  ✕");
+  b.title = "Modus beenden";
+  b.addEventListener("click", () => { activity(); setKidMode(kidMode); });
+  q.appendChild(b);
 }
 function setKidMode(m) {
   kidMode = kidMode === m ? null : m;

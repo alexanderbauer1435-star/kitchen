@@ -60,6 +60,9 @@ function renderRecipe() {
   const s = recipe.steps[recipe.step];
   $("rCount").textContent = "SCHRITT " + (recipe.step + 1) + " VON " + recipe.steps.length;
   $("rText").textContent = s.text;
+  $("rProg").style.width = Math.round((recipe.step + 1) / recipe.steps.length * 100) + "%";
+  const nx = recipe.steps[recipe.step + 1];
+  $("rNextPrev").textContent = nx ? "Als Nächstes: " + nx.text : "🎉 Letzter Schritt – danach: Guten Appetit!";
   $("rPrev").disabled = recipe.step === 0;
   $("rNext").textContent = recipe.step === recipe.steps.length - 1 ? "Fertig ✓" : "Weiter ▶";
   const tb = $("rTimer");

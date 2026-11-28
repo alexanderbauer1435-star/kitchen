@@ -19,7 +19,15 @@ function group() { if (!curGroup || !curGroup.isConnected) newGroup(); return cu
 function add(type, text) { const d = el("div", "msg " + type, text); group().appendChild(d); scrollDown(); return d; }
 function addEl(node) { group().appendChild(node); scrollDown(); return node; }
 function addSystem(text) { newGroup(); return add("system", text); }
-function scrollDown() { requestAnimationFrame(() => { chatBox.scrollTop = chatBox.scrollHeight; }); }
+function scrollDown() {
+  requestAnimationFrame(() => {
+    const g = curGroup && curGroup.isConnected ? curGroup : null;
+    if (document.body.classList.contains("bigview") && g && !g.classList.contains("home")) {
+      // Anfang der aktuellen Antwort zeigen – Rest bleibt per Wischen erreichbar
+      chatBox.scrollTop += g.getBoundingClientRect().top - chatBox.getBoundingClientRect().top - 12;
+    } else chatBox.scrollTop = chatBox.scrollHeight;
+  });
+}
 function setStatus(t) { $("status").textContent = t; }
 function setPartial(t) { $("partial").textContent = t || ""; const r = $("rPartial"); if (r) r.textContent = t || ""; }
 const sleep = ms => new Promise(r => setTimeout(r, ms));

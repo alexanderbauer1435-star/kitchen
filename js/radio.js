@@ -111,6 +111,7 @@ function renderRadio() {
   $("radioName").textContent = "📻 " + radioNow.name + (radioEl.paused ? " · Pause" : "");
   $("radioPlay").textContent = radioEl.paused ? "▶" : "⏸";
   $("radioVol").textContent = Math.round((Number(S.radioVolume) || 0.6) * 100) + " %";
+  if (typeof renderSide === "function") renderSide();
 }
 $("radioPlay").addEventListener("click", () => radioToggle());
 $("radioDown").addEventListener("click", () => radioVolume(-0.1));

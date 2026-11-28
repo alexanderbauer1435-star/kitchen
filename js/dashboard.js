@@ -136,7 +136,18 @@ function renderSide() {
   if (exp.length) { se.appendChild(el("h3", null, "⚠️ Läuft bald ab")); const ul = el("ul"); exp.slice(0, 5).forEach(i => ul.appendChild(el("li", null, i.name + " · " + expiryText(i.expires)))); se.appendChild(ul); }
   // Radio
   const sr2 = $("sRadio");
-  sr2.hidden = !radioNow; if (radioNow) { sr2.innerHTML = ""; sr2.append(el("h3", null, "📻 Radio"), el("div", null, radioNow.name + (radioEl.paused ? " · Pause" : " · läuft"))); }
+  sr2.hidden = !radioNow;
+  if (radioNow) {
+    const key = radioNow.name + "|" + radioEl.paused + "|" + S.radioVolume;
+    if (sr2.dataset.key !== key) {
+      sr2.dataset.key = key; sr2.innerHTML = "";
+      const row = el("div", "radio-row");
+      const mk = (t, title, fn) => { const b = el("button", null, t); b.title = title; b.addEventListener("click", e => { e.stopPropagation(); fn(); }); return b; };
+      row.append(el("span", "rn", radioNow.name + (radioEl.paused ? " · Pause" : "")), mk(radioEl.paused ? "▶" : "⏸", "Pause/Weiter", radioToggle),
+        mk("−", "Leiser", () => radioVolume(-0.1)), el("span", "rv", Math.round((Number(S.radioVolume) || 0.6) * 100) + "%"), mk("＋", "Lauter", () => radioVolume(0.1)), mk("✕", "Radio aus", radioStop));
+      sr2.append(el("h3", null, "📻 Radio"), row);
+    }
+  }
   // Wochenplan
   const days = [0, 1, 2].map(i => todayIso(i)), sp = $("sPlan");
   sp.hidden = false; sp.innerHTML = "";
@@ -159,7 +170,7 @@ $("sShop").addEventListener("click", () => openDrawer("shop"));
 $("sPlan").addEventListener("click", () => openDrawer("plan"));
 $("sReminders").addEventListener("click", () => openDrawer("remind"));
 $("sPantry").addEventListener("click", () => openDrawer("pantry"));
-$("sRadio").addEventListener("click", () => radioToggle());
+$("sRadio").addEventListener("click", () => {});
 $("sWeather").addEventListener("click", () => routeInput("Wie ist das Wetter?"));
 window.addEventListener("resize", () => { renderSide(); renderDashTimers(); });
 function renderDashShop() {
