@@ -170,6 +170,14 @@ function cleanForSpeech(t) {
     .replace(/\s+/g, " ").trim();
 }
 
+let cloudErrorShown = false;
+function reportCloudError(e) {
+  setStatus("Cloud-Stimme nicht verfügbar – nutze Tablet-Stimme.");
+  if (cloudErrorShown) return;
+  cloudErrorShown = true;
+  newGroup(); add("warn", "🔊 " + (S.ttsProvider === "openai" ? "OpenAI" : "ElevenLabs") + "-Stimme nicht verfügbar: " + (typeof ttsErrorHint === "function" ? ttsErrorHint(e.message) : e.message));
+}
+
 /* Sprech-Sitzung: Sätze nacheinander vorlesen, während die Antwort noch entsteht */
 let rateFactor = 1;
 function speechSession(force) {
@@ -189,7 +197,7 @@ function speechSession(force) {
         chain = chain.then(async () => {
           if (my !== speakToken) return;
           const a = await audio;
-          if (a && a.err) { setStatus("Cloud-Stimme nicht erreichbar (" + a.err.message + ") – nutze Tablet-Stimme."); await deviceSpeak(clean, my); }
+          if (a && a.err) { reportCloudError(a.err); await deviceSpeak(clean, my); }
           else await playBlob(a, my);
         });
       } else {
@@ -249,7 +257,15 @@ async function cloudFetch(text) {
              body: JSON.stringify({ text: text.slice(0, 4000), model_id: S.elevenModel || "eleven_multilingual_v2" }) };
   }
   const r = await fetch(url, opts);
-  if (!r.ok) { let m = "HTTP " + r.status; try { const j = await r.json(); m = (j.error && (j.error.message || j.error)) || (j.detail && (j.detail.message || j.detail)) || m; } catch (e) {} throw new Error(typeof m === "string" ? m : "HTTP " + r.status); }
+  if (!r.ok) {
+    let m = "";
+    try {
+      const j = await r.json();
+      const d = j.detail || j.error || {};
+      m = typeof d === "string" ? d : [d.message, d.status || d.code || d.type].filter(Boolean).join(" · ");
+    } catch (e) {}
+    throw new Error("HTTP " + r.status + (m ? ": " + m : ""));
+  }
   return r.blob();
 }
 async function playBlob(blob, my) {

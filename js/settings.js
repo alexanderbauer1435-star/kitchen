@@ -108,10 +108,35 @@ $("ttsTest").addEventListener("click", async () => {
   const saved = Object.assign({}, S);
   Object.assign(S, readForm(), { tts: true });
   unlockAudio();
-  await speak("Hallo, ich bin Kira. So klinge ich in der Küche.", true);
-  Object.assign(S, { tts: saved.tts, ttsProvider: saved.ttsProvider, voice: saved.voice, rate: saved.rate, openaiKey: saved.openaiKey, openaiModel: saved.openaiModel,
+  const out = $("ttsResult");
+  const restore = () => Object.assign(S, { tts: saved.tts, ttsProvider: saved.ttsProvider, voice: saved.voice, rate: saved.rate, openaiKey: saved.openaiKey, openaiModel: saved.openaiModel,
     openaiVoice: saved.openaiVoice, elevenKey: saved.elevenKey, elevenVoice: saved.elevenVoice, elevenModel: saved.elevenModel, lang: saved.lang });
+  const text = "Hallo, ich bin Kira. So klinge ich in der Küche.";
+  if (S.ttsProvider === "device") { out.textContent = "Tablet-Stimme wird abgespielt …"; await speak(text, true); out.textContent = "✅ Tablet-Stimme abgespielt."; restore(); return; }
+  if (!cloudReady()) { out.textContent = "❌ Bitte " + (S.ttsProvider === "openai" ? "den OpenAI-Key" : "API-Key und Voice-ID") + " eintragen."; restore(); return; }
+  out.textContent = "Verbinde mit " + (S.ttsProvider === "openai" ? "OpenAI" : "ElevenLabs") + " …";
+  try {
+    stopSpeaking();
+    const blob = await cloudFetch(text);
+    out.textContent = "✅ Verbindung OK – Stimme wird abgespielt (" + Math.round(blob.size / 1024) + " KB).";
+    const my = ++speakToken; speaking = true; updateMic();
+    await playBlob(blob, my);
+    if (my === speakToken) { speaking = false; updateMic(); }
+  } catch (e) {
+    out.textContent = "❌ " + ttsErrorHint(e.message);
+  }
+  restore();
 });
+function ttsErrorHint(m) {
+  const t = String(m || "");
+  if (/failed to fetch|network/i.test(t)) return "Keine Verbindung zum Sprachdienst (Internet oder Adresse prüfen).";
+  if (/free|paid|subscription|not available/i.test(t)) return t + " – Diese Stimme ist im Gratis-Plan über die API nicht nutzbar. Nimm eine Standardstimme (Voices → My Voices / Default) oder erstelle eine eigene mit Voice Design.";
+  if (/voice.*not.*found|voice_not_found|404/i.test(t)) return t + " – Die Voice-ID stimmt nicht. Bitte erneut kopieren.";
+  if (/401|invalid.*api|api.?key|unauthori/i.test(t)) return t + " – Der API-Key ist ungültig oder hat keine Berechtigung für Text to Speech.";
+  if (/permission|missing_permissions|403/i.test(t)) return t + " – Dem API-Key fehlt die Berechtigung „Text to Speech“.";
+  if (/quota|credits|limit/i.test(t)) return t + " – Das Guthaben ist für diesen Monat aufgebraucht.";
+  return t;
+}
 
 /* ---------------- Fotos ---------------- */
 $("photoAdd").addEventListener("click", () => $("photoFiles").click());
