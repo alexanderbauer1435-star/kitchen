@@ -1,5 +1,5 @@
 /* KIRA – Service Worker: Netz zuerst, Offline-Rückfall auf die App-Dateien */
-const CACHE = "kira-v7";
+const CACHE = "kira-v7-1";
 const SHELL = ["./", "index.html", "css/kira.css", "vendor/qrcode.js", "js/store.js", "js/ui.js", "js/voice.js", "js/voiceid.js", "js/wakepv.js", "js/calendar.js", "js/family.js", "js/radio.js", "js/pantry.js", "js/briefing.js", "js/backup.js", "js/tools.js",
   "js/recipe.js", "js/planner.js", "js/commands.js", "js/motion.js", "js/quick.js", "js/home.js", "js/shopping.js", "js/dashboard.js", "js/claude.js", "js/settings.js", "js/main.js", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "manifest.webmanifest"];
 

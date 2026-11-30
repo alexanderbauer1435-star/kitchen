@@ -152,6 +152,36 @@ $("ttsTest").addEventListener("click", async () => {
   }
   restore();
 });
+/* ElevenLabs: Stimmen des Kontos laden und per Antippen wählen (testet jede Stimme gleich mit) */
+$("elPick").addEventListener("click", async () => {
+  const key = $("sElKey").value.trim(), out = $("ttsResult");
+  if (!key) { out.textContent = "❌ Bitte zuerst den ElevenLabs-API-Key eintragen."; return; }
+  out.textContent = "Lade deine Stimmen von ElevenLabs …";
+  let voices;
+  try {
+    const r = await fetch("https://api.elevenlabs.io/v1/voices", { headers: { "xi-api-key": key } });
+    if (!r.ok) throw new Error(r.status === 401 ? "Der Key darf die Stimmen nicht lesen – bei ElevenLabs dem Key die Berechtigung „Voices: Read“ geben (oder einen Key mit vollen Rechten erstellen)." : "HTTP " + r.status);
+    voices = (await r.json()).voices || [];
+  } catch (e) { out.textContent = "❌ " + (e.message === "Failed to fetch" ? "Keine Verbindung zu ElevenLabs." : e.message); return; }
+  if (!voices.length) { out.textContent = "❌ Im Konto sind keine Stimmen."; return; }
+  // Standardstimmen und eigene zuerst – Stimmen aus der Voice Library gehen im Gratis-Plan nicht
+  const rank = v => ({ premade: 0, generated: 1, cloned: 1 }[v.category] ?? 2);
+  voices.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  out.textContent = voices.length + " Stimmen gefunden – bitte eine antippen.";
+  const list = el("div", "choice-list voice-list");
+  voices.forEach(v => {
+    const l = v.labels || {}, desc = [l.gender === "female" ? "weiblich" : l.gender === "male" ? "männlich" : "", l.accent, l.age, l.description].filter(Boolean).join(", ");
+    const lib = rank(v) === 2;
+    const b = el("button", "btn" + (lib ? " muted" : ""));
+    b.append(el("b", null, v.name), el("span", "note", " " + (v.category === "premade" ? "Standard" : lib ? "Library – im Gratis-Plan meist gesperrt" : "eigene") + (desc ? " · " + desc : "")));
+    b.addEventListener("click", () => closeDialog(v.voice_id));
+    list.appendChild(b);
+  });
+  const id = await dialog("🎙️ Stimme wählen", ["Nach der Auswahl spielt KIRA gleich eine Probe ab.", list], [{ label: "Abbrechen", value: null }]);
+  if (!id) { out.textContent = ""; return; }
+  $("sElVoice").value = id;
+  $("ttsTest").click();
+});
 function ttsErrorHint(m) {
   const t = String(m || "");
   if (/failed to fetch|network/i.test(t)) return "Keine Verbindung zum Sprachdienst (Internet oder Adresse prüfen).";
