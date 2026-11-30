@@ -112,6 +112,21 @@ function toolPinboard(input) {
   return { nachrichten: openNotes().map(n => ({ id: n.id, an: n.to, von: n.from || undefined, text: n.text, wann: new Date(n.ts).toLocaleString("de-AT", { weekday: "short", hour: "2-digit", minute: "2-digit" }) })) };
 }
 
+/* Kachel „Familie“: Nachricht ohne Sprechen an die Pinnwand (und aufs Handy) */
+async function familyMessageDialog() {
+  const to = el("select");
+  [["alle", "👨‍👩‍👧 Alle"], ["Kinder", "🧒 Kinder"], ["Eltern", "🧑 Eltern"]].concat(members().map(m => [m.name, m.emoji + " " + m.name]))
+    .forEach(([v, t]) => { const o = el("option", null, t); o.value = v; to.appendChild(o); });
+  const txt = el("textarea"); txt.placeholder = "z. B. Bin um 18 Uhr zu Hause, bitte Nudelwasser aufsetzen.";
+  const f1 = el("div", "field"); f1.append(el("label", null, "An"), to);
+  const f2 = el("div", "field"); f2.append(el("label", null, "Nachricht"), txt);
+  const ok = await dialog("📌 Nachricht an die Familie", [f1, f2, el("p", "note", S.ntfyTopic ? "Erscheint auf der Pinnwand und als Push am Handy." : "Erscheint auf der Pinnwand. Für Push aufs Handy: Einstellungen → Handys & Pinnwand.")],
+    [{ label: "Abbrechen", value: false }, { label: "Senden", value: true, primary: true }]);
+  if (!ok || !txt.value.trim()) return;
+  const r = await toolFamilyMessage({ to: to.value, text: txt.value.trim() });
+  newGroup(); add("system", r.fehler ? "⚠️ " + r.fehler : "📌 An " + r.an + ": „" + txt.value.trim() + "“" + (r.push && /gesendet/.test(r.push) ? " · aufs Handy geschickt" : ""));
+}
+
 /* Nachrichten von den Handys empfangen (ntfy-App → Familien-Kanal) */
 let ntfyES = null;
 function ntfyTopicsToListen() {

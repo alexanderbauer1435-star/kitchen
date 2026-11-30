@@ -34,7 +34,7 @@ const DEFAULTS = {
   key: "", location: "Wien", country: "AT", lang: "de-AT",
   tts: true, ttsProvider: "device", voice: "", rate: 1.0,
   openaiKey: "", openaiModel: "gpt-4o-mini-tts", openaiVoice: "coral",
-  elevenKey: "", elevenVoice: "", elevenModel: "eleven_multilingual_v2",
+  elevenKey: "", elevenVoice: "", elevenModel: "eleven_flash_v2_5",
   convo: false, keepAwake: true, webSearch: true,
   wakeEnabled: false, wakeWord: "Kira",
   idleMinutes: 3, calendarUrl: "", photoSeconds: 30, nightDim: true, nightFrom: 22, nightTo: 6,
@@ -73,6 +73,8 @@ const S = Object.assign({}, JSON.parse(JSON.stringify(DEFAULTS)), store.get("set
     const oldLoc = JSON.parse(localStorage.getItem("ka_location") || "null");
     if (oldLoc && !store.get("settings")) S.location = oldLoc;
     // v6: „Familie“ ist das gemeinsame Haushaltsprofil (wenn niemand erkannt wurde)
+    // v7.2: ElevenLabs Flash v2.5 ist halb so teuer und schneller – alten Standard umstellen
+    if (!store.get("flashMigrated", false)) { if (!S.elevenModel || S.elevenModel === "eleven_multilingual_v2") S.elevenModel = "eleven_flash_v2_5"; store.set("flashMigrated", true); if (store.get("settings")) store.set("settings", S); }
     if (!S.profiles.some(p => p.household)) { const f = S.profiles.find(p => p.id === "family") || S.profiles.find(p => !p.kid); if (f) f.household = true; }
   } catch (e) {}
 })();

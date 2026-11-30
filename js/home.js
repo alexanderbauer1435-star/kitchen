@@ -22,27 +22,25 @@ function homeTiles() {
     ["⏲", "Timer", openTimers ? openTimers + " läuft" : "Zähneputzen, Spielen …", timerPicker],
     ["📻", "Radio", radioNow ? radioNow.name + " läuft" : "Musik an", radioPicker]
   ].concat(openNotes().length ? [["📌", "Pinnwand", "Nachrichten lesen", () => routeInput("Was steht auf der Pinnwand?")]] : []);
+  const on = openNotes(), rem = reminders.filter(r => !r.fired).length;
+  const calToday = calReady() ? calOn(todayIso()) : [];
   return [
-    ["🌤", "Wetter", dashWeather.data ? Math.round(dashWeather.data.current.temperature_2m) + "° · " + wmo(dashWeather.data.current.weather_code)[1] : "Heute & die nächsten Tage", () => routeInput("Wie ist das Wetter?"), true],
-    ["⏲", "Timer", openTimers ? openTimers + " Timer läuft" : "Eier, Nudeln, Backofen", timerPicker],
+    ["☀️", "Tagesüberblick", "Termine, Wetter, Essen, Pinnwand", () => runBriefing("manual"), true],
+    calReady()
+      ? ["📅", "Termine", calToday.length ? "Heute: " + calToday[0].title + (calToday.length > 1 ? " +" + (calToday.length - 1) : "") : "Familienkalender", () => routeInput("Welche Termine haben wir heute?")]
+      : ["🔔", "Erinnerungen", rem ? rem + " geplant" : "Termine nicht vergessen", () => openDrawer("remind")],
+    ["📌", "Familie", on.length ? on.length + " Nachricht" + (on.length > 1 ? "en" : "") + " auf der Pinnwand" : "Nachricht an alle", () => on.length ? routeInput("Was steht auf der Pinnwand?") : familyMessageDialog()],
     ["🛒", "Einkaufsliste", openShop ? openShop + " offen" : "leer", () => openDrawer("shop")],
     ["👩‍🍳", "Kochen", recipe ? "Weiter mit " + recipe.title : todayDish ? "Heute: " + todayDish : "Rezept mit Schritt-für-Schritt", cookTile],
-    ["🗓", "Wochenplan", todayDish ? "Heute: " + todayDish : "Essen planen", () => openDrawer("plan")],
-    ["🥫", "Vorrat", exp ? "⚠️ " + exp + " läuft bald ab" : pantry.length + " Sachen", () => openDrawer("pantry")],
+    ["⏲", "Timer", openTimers ? openTimers + " Timer läuft" : "Eier, Nudeln, Backofen", timerPicker],
+    ["🌤", "Wetter", dashWeather.data ? Math.round(dashWeather.data.current.temperature_2m) + "° · " + wmo(dashWeather.data.current.weather_code)[1] : "Heute & die nächsten Tage", () => routeInput("Wie ist das Wetter?")],
     ["📻", "Radio", radioNow ? radioNow.name + " läuft" : "Ö3, FM4, Ö1 …", radioPicker],
-    ["🔔", "Erinnerungen", reminders.filter(r => !r.fired).length ? reminders.filter(r => !r.fired).length + " geplant" : "Termine nicht vergessen", () => openDrawer("remind")],
-    ["☀️", "Tagesüberblick", "Wetter, Termine, Essen", () => runBriefing("manual")]
-  ].concat(extraTiles());
+    ["🗓", "Wochenplan", todayDish ? "Heute: " + todayDish : "Essen planen", () => openDrawer("plan")]
+  ].concat(calReady() ? [["🔔", "Erinnerungen", rem ? rem + " geplant" : "Alarm hier am Tablet", () => openDrawer("remind")]] : [])
+   .concat([["🥫", "Vorrat", exp ? "⚠️ " + exp + " läuft bald ab" : pantry.length + " Sachen", () => openDrawer("pantry")]]);
 }
-function extraTiles() {
-  const t = [];
-  const on = openNotes();
-  if (on.length) t.push(["📌", "Pinnwand", on.length + " Nachricht" + (on.length > 1 ? "en" : ""), () => routeInput("Was steht auf der Pinnwand?")]);
-  if (calReady()) { const c = calOn(todayIso()); t.push(["📅", "Termine", c.length ? "Heute: " + c[0].title + (c.length > 1 ? " +" + (c.length - 1) : "") : "Familienkalender", () => routeInput("Welche Termine haben wir heute?")]); }
-  return t;
-}
-const HOME_EXAMPLES = ["Wie wird das Wetter morgen?", "Timer 8 Minuten für die Eier", "Setz Milch auf die Einkaufsliste", "Ich will Kaiserschmarrn machen",
-  "Was muss im Kühlschrank weg?", "Spiel Ö3", "Erinnere mich um 17 Uhr an den Elternabend", "Sag den Kindern, das Essen ist fertig", "Plan uns die Woche"];
+const HOME_EXAMPLES = ["Was steht morgen an?", "Sag den Kindern, das Essen ist fertig", "Setz Milch auf die Einkaufsliste", "Ich will Kaiserschmarrn machen",
+  "Trag Freitag um 15 Uhr Zahnarzt für Lena ein", "Timer 8 Minuten für die Eier", "Erinnere mich um 17 Uhr an den Elternabend", "Plan uns die Woche", "Spiel Ö3", "Wie wird das Wetter morgen?"];
 const KID_EXAMPLES = ["Warum ist der Himmel blau?", "Erzähl mir einen Witz", "Wie viele Beine hat eine Spinne?", "Spiel FM4"];
 
 function showHome() {
@@ -105,7 +103,7 @@ $("wMic").addEventListener("click", () => {
   sink.onPartial = t => { if (t) $("wMicRes").textContent = "🎤 " + t; };
   startListening(sink);
 });
-$("wVoice").addEventListener("click", () => { unlockAudio(); speak("Hallo, ich bin Kira. Schön, dass ich bei euch in der Küche wohnen darf.", true); });
+$("wVoice").addEventListener("click", () => { unlockAudio(); speak("Hallo, ich bin Kira, eure Familien-Assistentin. Schön, dass ich bei euch wohnen darf.", true); });
 $("wMore").addEventListener("click", () => { $("welcome").classList.remove("open"); openSettings(); });
 $("wGo").addEventListener("click", async () => {
   const k = $("wKey").value.trim(), err = $("wErr");

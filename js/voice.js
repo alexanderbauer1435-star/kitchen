@@ -274,6 +274,7 @@ function wakeStart() {
   // Offline-Aktivierungswort (Picovoice): Google-Erkennung nur im Koch-Modus („weiter“ ohne Aktivierungswort)
   if (pvWanted() && !recipeIsOpen()) { if (wakeRec) wakeStopGoogle(); if (wakeAllowed()) pvEnsure(); return; }
   if (pvActive() && pv.subscribed) pvPause();
+  if (radioBlocksWake()) { if (wakeRec) wakeStopGoogle(); return; }
   if (wakeRec || !wakeAllowed()) return;
   const r = new SR();
   // Android beendet jede Sitzung nach einem Satz und liefert bei „continuous“ doppelte Ergebnisse – daher dort Einzelsätze
@@ -318,6 +319,9 @@ function wakeStart() {
   };
   try { r.start(); wakeRec = r; renderWake(); } catch (e) { wakeBlockedUntil = Date.now() + 3000; }
 }
+/* Android: jeder Neustart der Google-Erkennung nimmt dem Radio kurz den Ton weg (und piept).
+   Solange Radio läuft, daher nur Mikrofon-Knopf – außer mit dem Offline-Aktivierungswort. */
+function radioBlocksWake() { return IS_ANDROID && typeof radioWanted !== "undefined" && radioWanted && !recipeIsOpen(); }
 /* Aktivierungswort-Erkennung beenden; das Versprechen erfüllt sich, sobald das Mikrofon frei ist */
 function wakeStopGoogle() {
   const r = wakeRec; wakeRec = null;
@@ -339,7 +343,8 @@ function renderWake() {
   const b = $("wakeBtn");
   b.classList.toggle("on", !!S.wakeEnabled && !wakeFatal);
   const offline = S.wakeEngine === "picovoice" && pvConfigured();
-  $("wakeLbl").textContent = !S.wakeEnabled ? "Aus" : wakeFatal ? "Blockiert" : (offline && pvState === "loading") ? "Lädt …" : "„" + (S.wakeWord || "Kira") + "“" + (offline && pvState !== "error" ? " ⚡" : "");
+  $("wakeLbl").textContent = !S.wakeEnabled ? "Aus" : wakeFatal ? "Blockiert" : (offline && pvState === "loading") ? "Lädt …" :
+    (!(offline && pvState !== "error") && radioBlocksWake()) ? "Pause (Radio)" : "„" + (S.wakeWord || "Kira") + "“" + (offline && pvState !== "error" ? " ⚡" : "");
   b.classList.toggle("hearing", !!wakeRec || !!(pv && pv.subscribed));
   b.title = S.wakeEnabled ? (wakeFatal ? "Aktivierungswort: Mikrofon blockiert" : "Aktivierungswort aktiv – tippen zum Ausschalten") : "Aktivierungswort aus – tippen zum Einschalten";
 }
@@ -555,7 +560,7 @@ async function cloudFetch(text) {
   if (S.ttsProvider === "openai") {
     const model = S.openaiModel || "gpt-4o-mini-tts";
     const body = { model, voice: S.openaiVoice || "coral", input: text.slice(0, 4000), response_format: "mp3" };
-    if (model.startsWith("gpt")) body.instructions = "Sprich warm, freundlich und natürlich, in ruhigem Tempo, wie eine hilfsbereite Mitbewohnerin in der Küche.";
+    if (model.startsWith("gpt")) body.instructions = "Sprich warm, freundlich und natürlich, in ruhigem Tempo, wie eine hilfsbereite Mitbewohnerin der Familie.";
     if (rateFactor !== 1) body.speed = rateFactor;
     url = "https://api.openai.com/v1/audio/speech";
     opts = { method: "POST", headers: { "Authorization": "Bearer " + S.openaiKey, "Content-Type": "application/json" }, body: JSON.stringify(body) };

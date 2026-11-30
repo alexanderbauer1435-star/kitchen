@@ -20,6 +20,9 @@ const RB_MIRRORS = ["https://de1.api.radio-browser.info", "https://at1.api.radio
 const radioEl = new Audio();
 radioEl.preload = "none";
 let radioNow = null;           // { name, url, preset }
+/* radioWanted = die Familie will Radio hören. Android unterbricht den Stream immer wieder
+   (Spracherkennung, Vorlesen, Funkloch) – dann setzt KIRA selbst wieder fort. */
+let radioWanted = false, radioRetry = 0, radioResumeTimer = null, radioLastProgress = 0;
 const duckReasons = new Set();
 
 function radioIsOn() { return !!radioNow && !radioEl.paused; }
@@ -27,7 +30,10 @@ function radioApplyVolume() {
   const v = Math.max(0, Math.min(1, Number(S.radioVolume) || 0.6));
   radioEl.volume = duckReasons.has("listen") ? v * 0.05 : duckReasons.size ? v * 0.2 : v;
 }
-function radioDuck(reason, on) { on ? duckReasons.add(reason) : duckReasons.delete(reason); radioApplyVolume(); }
+function radioDuck(reason, on) {
+  on ? duckReasons.add(reason) : duckReasons.delete(reason); radioApplyVolume();
+  if (!on && radioWanted && radioEl.paused) radioResumeSoon(400);   // Android hat das Radio fürs Zuhören/Sprechen angehalten
+}
 
 function findPreset(q) {
   const n = norm(q || "").replace(/^(radio|sender) /, "radio ").trim();
@@ -63,7 +69,7 @@ function playUrl(url) {
     const t = setTimeout(bad, 12000);
     function cleanup() { clearTimeout(t); radioEl.removeEventListener("playing", ok); radioEl.removeEventListener("error", bad); }
     radioEl.addEventListener("playing", ok); radioEl.addEventListener("error", bad);
-    radioEl.src = url; radioApplyVolume();
+    radioEl.src = url; radioApplyVolume(); radioLastProgress = Date.now();
     radioEl.play().catch(e => { cleanup(); rej(e); });
   });
 }
@@ -80,8 +86,10 @@ async function radioPlay(query) {
       try {
         await playUrl(c.url);
         radioNow = { name: preset ? preset.name : c.name, url: c.url };
+        radioWanted = true; radioRetry = 0;
         S.radioLast = radioNow.name; saveS();
-        renderRadio();
+        radioMediaSession(); renderRadio();
+        if (IS_ANDROID && S.wakeEnabled && !pvWanted()) { renderWake(); setStatus("📻 " + radioNow.name + " läuft – „Hey Kira“ pausiert, damit das Radio nicht abbricht. Zum Sprechen auf 🎤 tippen."); }
         return true;
       } catch (e) { /* nächsten Kandidaten probieren */ }
     }
@@ -92,15 +100,57 @@ async function radioPlay(query) {
   radioNow = null; renderRadio();
   return { fehler: "Keinen funktionierenden Stream für „" + q + "“ gefunden." };
 }
-function radioStop() { radioEl.pause(); radioEl.removeAttribute("src"); radioEl.load(); radioNow = null; renderRadio(); }
-function radioToggle() { if (!radioNow) return radioPlay(""); if (radioEl.paused) radioEl.play().catch(() => {}); else radioEl.pause(); renderRadio(); }
+function radioStop() {
+  radioWanted = false; clearTimeout(radioResumeTimer);
+  radioEl.pause(); radioEl.removeAttribute("src"); radioEl.load(); radioNow = null; renderRadio();
+  if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
+  setTimeout(wakeStart, 300);
+}
+function radioToggle() {
+  if (!radioNow) return radioPlay("");
+  if (radioEl.paused) { radioWanted = true; radioRetry = 0; radioEl.play().catch(() => radioResumeSoon(800)); }
+  else { radioWanted = false; radioEl.pause(); setTimeout(wakeStart, 300); }
+  renderRadio();
+}
+
+/* ---------------- Automatisch fortsetzen ---------------- */
+function radioHold() { return listening || micPending; }          // während der Spracherkennung nicht dazwischenfunken
+function radioResumeSoon(ms) { clearTimeout(radioResumeTimer); radioResumeTimer = setTimeout(radioResume, ms || 800); }
+function radioResume() {
+  if (!radioWanted || !radioNow) return;
+  if (radioHold()) return radioResumeSoon(700);
+  const stuck = !radioEl.paused && Date.now() - radioLastProgress > 9000;
+  if (!radioEl.paused && !stuck) return;
+  if (radioRetry >= 8) { radioWanted = false; renderRadio(); setRadioBar("📻 " + radioNow.name + " · Verbindung weg – ▶ tippen"); return; }
+  radioRetry++;
+  // Fehler, Stream-Ende oder hängt → neu verbinden; sonst (nur pausiert) einfach weiter
+  if (radioEl.error || radioEl.ended || stuck || radioRetry > 2) { radioEl.src = radioNow.url; radioLastProgress = Date.now(); }
+  radioApplyVolume();
+  radioEl.play().then(() => renderRadio()).catch(() => radioResumeSoon(Math.min(15000, 1500 * radioRetry)));
+}
+radioEl.addEventListener("timeupdate", () => { radioLastProgress = Date.now(); if (radioRetry && radioEl.currentTime > 2) radioRetry = 0; });
+radioEl.addEventListener("pause", () => { if (radioWanted) radioResumeSoon(900); });
+["error", "ended", "stalled"].forEach(ev => radioEl.addEventListener(ev, () => { if (radioWanted) radioResumeSoon(1500); }));
+setInterval(() => { if (radioWanted && radioNow && !radioHold() && (radioEl.paused || Date.now() - radioLastProgress > 10000)) radioResume(); }, 4000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && radioWanted) radioResumeSoon(300); });
+
+/* Sperrbildschirm/Benachrichtigung: Pause dort ist eine echte Pause */
+function radioMediaSession() {
+  if (!("mediaSession" in navigator) || !radioNow) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: radioNow.name, artist: "KIRA Radio", artwork: [{ src: "icons/icon-192.png", sizes: "192x192", type: "image/png" }] });
+    navigator.mediaSession.setActionHandler("play", () => { radioWanted = true; radioRetry = 0; radioEl.play().catch(() => {}); renderRadio(); });
+    navigator.mediaSession.setActionHandler("pause", () => { radioWanted = false; radioEl.pause(); renderRadio(); });
+    navigator.mediaSession.setActionHandler("stop", () => radioStop());
+  } catch (e) {}
+}
 function radioVolume(delta, abs) {
   S.radioVolume = Math.max(0.05, Math.min(1, abs != null ? abs : (Number(S.radioVolume) || 0.6) + delta)); saveS();
   radioApplyVolume(); renderRadio();
   return Math.round(S.radioVolume * 100);
 }
 radioEl.addEventListener("pause", renderRadio);
-radioEl.addEventListener("playing", renderRadio);
+radioEl.addEventListener("playing", () => { radioLastProgress = Date.now(); renderRadio(); });
 
 /* ---------------- Anzeige ---------------- */
 function setRadioBar(text) { const b = $("radioBar"); b.hidden = false; $("radioName").textContent = text; }
@@ -108,8 +158,9 @@ function renderRadio() {
   const b = $("radioBar");
   if (!radioNow) { b.hidden = true; return; }
   b.hidden = false;
-  $("radioName").textContent = "📻 " + radioNow.name + (radioEl.paused ? " · Pause" : "");
-  $("radioPlay").textContent = radioEl.paused ? "▶" : "⏸";
+  const off = radioEl.paused && !radioWanted;
+  $("radioName").textContent = "📻 " + radioNow.name + (off ? " · Pause" : radioEl.paused ? " · verbinde …" : "");
+  $("radioPlay").textContent = off ? "▶" : "⏸";
   $("radioVol").textContent = Math.round((Number(S.radioVolume) || 0.6) * 100) + " %";
   if (typeof renderSide === "function") renderSide();
 }
@@ -136,7 +187,7 @@ async function radioPicker() {
 async function toolRadio(input) {
   switch (input.action) {
     case "stop": radioStop(); return { gestoppt: true };
-    case "pause": if (radioNow) radioEl.pause(); renderRadio(); return { pausiert: !!radioNow };
+    case "pause": radioWanted = false; if (radioNow) radioEl.pause(); renderRadio(); return { pausiert: !!radioNow };
     case "volume": return { lautstaerke_pct: radioVolume(0, Math.max(5, Math.min(100, Number(input.volume) || 60)) / 100) };
     case "list": return { sender: RADIO_PRESETS.map(p => p.name), laeuft: radioNow ? radioNow.name : null };
     default: {

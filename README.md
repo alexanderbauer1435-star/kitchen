@@ -1,4 +1,4 @@
-# KIRA – Kitchen Intelligence for Recipes & Assistance
+# KIRA – Kin Intelligence for Routines & Assistance
 
 Sprachassistentin mit Claude für ein Küchen-Tablet an der Wand (getestet für Samsung Galaxy Tab A9+ mit Chrome).
 Reine Web-App ohne Server: läuft über GitHub Pages, Schlüssel bleiben nur im Browser des Tablets.

@@ -27,7 +27,13 @@ let draftProfiles = null, draftPvKeyword = null;
 async function openSettings() {
   if (claudeReady() && !(await requirePin("Einstellungen sind mit der Eltern-PIN geschützt."))) return;
   wakePause(); abortListening();
-  for (const [id, k] of Object.entries(FIELDS)) if ($(id)) $(id).value = S[k] == null ? "" : S[k];
+  for (const [id, k] of Object.entries(FIELDS)) {
+    const n = $(id); if (!n) continue;
+    const v = S[k] == null ? "" : String(S[k]);
+    // Auswahlfeld mit eigenem Wert (z. B. anderes ElevenLabs-Modell): Wert als Option ergänzen
+    if (id === "sElModel" && v && ![...n.options].some(o => o.value === v)) { const o = el("option", null, v); o.value = v; n.appendChild(o); }
+    n.value = v;
+  }
   for (const [id, k] of Object.entries(CHECKS)) $(id).checked = !!S[k];
   $("rateVal").textContent = Number(S.rate).toFixed(2);
   $("originHint").textContent = location.origin;
@@ -136,7 +142,7 @@ $("ttsTest").addEventListener("click", async () => {
   const out = $("ttsResult");
   const restore = () => Object.assign(S, { tts: saved.tts, ttsProvider: saved.ttsProvider, voice: saved.voice, rate: saved.rate, openaiKey: saved.openaiKey, openaiModel: saved.openaiModel,
     openaiVoice: saved.openaiVoice, elevenKey: saved.elevenKey, elevenVoice: saved.elevenVoice, elevenModel: saved.elevenModel, lang: saved.lang });
-  const text = "Hallo, ich bin Kira. So klinge ich in der Küche.";
+  const text = "Hallo, ich bin Kira. So klinge ich bei euch zu Hause.";
   if (S.ttsProvider === "device") { out.textContent = "Tablet-Stimme wird abgespielt …"; await speak(text, true); out.textContent = "✅ Tablet-Stimme abgespielt."; restore(); return; }
   if (!cloudReady()) { out.textContent = "❌ Bitte " + (S.ttsProvider === "openai" ? "den OpenAI-Key" : "API-Key und Voice-ID") + " eintragen."; restore(); return; }
   out.textContent = "Verbinde mit " + (S.ttsProvider === "openai" ? "OpenAI" : "ElevenLabs") + " …";

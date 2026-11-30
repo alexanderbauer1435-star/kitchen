@@ -1,7 +1,7 @@
 {
-  "name": "KIRA – Kitchen Intelligence for Recipes & Assistance",
+  "name": "KIRA – Kin Intelligence for Routines & Assistance",
   "short_name": "KIRA",
-  "description": "Sprachassistentin für das Küchen-Tablet",
+  "description": "Familien-Assistentin per Sprache – Termine, Einkauf, Kochen, Kinder, Alltag",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
