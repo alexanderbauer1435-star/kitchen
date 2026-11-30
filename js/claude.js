@@ -94,7 +94,7 @@ const T_PANTRY = { name: "pantry",
 
 let webSearchDisabled = false, webFetchDisabled = false, webFetchBeta = "web-fetch-2025-09-10", turnHasUrl = false;
 function buildTools(p) {
-  const t = [T_WEATHER, T_TIMER, T_REMINDER, T_WEBSITE, T_SHOP, T_RECIPE, T_BOOK, T_PLAN, T_PANTRY, T_RADIO, T_MESSAGE, T_NOTES];
+  const t = [T_WEATHER, T_TIMER, T_REMINDER, T_WEBSITE, T_SHOP, T_RECIPE, T_BOOK, T_PLAN, T_PANTRY, T_RADIO, T_MESSAGE, T_NOTES, T_MEMORY, T_TIMETABLE, T_LETTER];
   if (calReady()) t.push(T_CAL);
   if (members().length) t.push(T_SPEAKER);
   if (p.ha && haReady()) t.push(T_HA_FIND, T_HA_CTRL);
@@ -123,13 +123,17 @@ async function runTool(name, input) {
     case "family_message": return toolFamilyMessage(input);
     case "pinboard": return toolPinboard(input);
     case "set_speaker": return toolSetSpeaker(input);
+    case "memory": return toolMemory(input);
+    case "timetable": return toolTimetable(input);
+    case "letter": return toolLetter(input);
   }
   return { fehler: "Unbekanntes Werkzeug" };
 }
 const TOOL_STATUS = { get_weather: "Hole das Wetter …", timer: "Stelle den Timer …", reminder: "Speichere die Erinnerung …", open_website: "Bereite den Link vor …",
   shopping_list: "Aktualisiere die Einkaufsliste …", show_recipe: "Öffne den Koch-Modus …", recipe_book: "Schaue ins Rezeptbuch …", meal_plan: "Aktualisiere den Wochenplan …",
   smarthome_find: "Suche Geräte …", smarthome_control: "Schalte …", radio: "Stelle das Radio ein …", pantry: "Schaue in den Vorrat …",
-  calendar: "Schaue in den Familienkalender …", family_message: "Hänge die Nachricht an die Pinnwand …", pinboard: "Schaue auf die Pinnwand …", set_speaker: "Merke mir, wer spricht …" };
+  calendar: "Schaue in den Familienkalender …", family_message: "Hänge die Nachricht an die Pinnwand …", pinboard: "Schaue auf die Pinnwand …", set_speaker: "Merke mir, wer spricht …",
+  memory: "Schaue ins Familiengedächtnis …", timetable: "Schaue in den Stundenplan …", letter: "Lege den Brief ab und trage Fristen ein …" };
 
 /* System-Prompt: bleibt innerhalb eines Tages gleich → wird zwischengespeichert (Prompt Caching).
    Uhrzeit, Koch-Schritt usw. kommen pro Frage als Kontext in die Nachricht. */
@@ -163,6 +167,8 @@ Werkzeuge:
       "Ist der Sprecher unklar, antworte einfach normal – frag nur kurz „Wer spricht gerade?“, wenn es wirklich darauf ankommt (z. B. „meine Termine“, „erinner mich“, Nachrichten in jemandes Namen, Smart Home, Dinge nur für Erwachsene) oder ein Werkzeug danach verlangt. Nennt jemand seinen Namen, rufe set_speaker auf.";
   }
   if (S.foodPrefs) s += "\nEssensvorlieben der Familie: " + S.foodPrefs;
+  s += "\n- „Merk dir …“ / „Vergiss …“ / „Was weißt du über …“: memory. Stundenplan, feste Wochentermine, „Was braucht … morgen?“: timetable. Fotos von Briefen: letter save.";
+  s += memoryPromptBlock(p) + timetablePromptBlock();
   s += "\nHaushalt: " + (S.planPeople || 4) + " Personen" + (S.planMaxMinutes ? ", werktags max. " + S.planMaxMinutes + " Minuten Kochzeit" : "") + (S.planBudget ? ", Essensbudget ca. " + S.planBudget + " € pro Woche" : "") + ".";
   if (p.kid) s += "\n\n" + (p.prompt || KID_PROMPT);
   else if (p.prompt) s += "\n\nZusätzliche Anweisungen für dieses Profil: " + p.prompt;
@@ -174,6 +180,7 @@ function turnContext() {
   if (members().length) { const sp = speakerInfo(); if (sp.text) parts.push("Sprecher: " + sp.text); }
   if (calReady()) { const c = calSpoken(todayIso()); if (c) parts.push("Termine heute: " + c); }
   const on = openNotes(); if (on.length) parts.push("Pinnwand: " + on.length + " offene Nachricht" + (on.length > 1 ? "en" : ""));
+  const dl = openDeadlines(3); if (dl.length) parts.push("Fristen bald: " + dl.slice(0, 3).map(x => x.d.date + " " + x.d.what).join("; "));
   if (recipe) { const st = recipe.steps[recipe.step]; parts.push("Koch-Modus offen: „" + recipe.title + "“, " + recipe.servings + " Portionen, Schritt " + (recipe.step + 1) + "/" + recipe.steps.length + ": " + st.text); }
   const running = [...timers.values()].filter(t => !t.done);
   if (running.length) parts.push("Laufende Timer: " + running.map(t => t.label + " (noch " + spokenTime(Math.ceil((t.end - Date.now()) / 1000)) + ")").join(", "));
@@ -410,7 +417,7 @@ function compactTurn(turn) {
 }
 
 /* ---------------- Foto senden ---------------- */
-$("photoBtn").addEventListener("click", () => { unlockAudio(); $("photoInput").click(); });
+$("photoBtn").addEventListener("click", () => { unlockAudio(); photoMenu(); });
 $("photoInput").addEventListener("change", async e => {
   const f = e.target.files && e.target.files[0]; e.target.value = "";
   if (!f) return;

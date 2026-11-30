@@ -67,6 +67,12 @@ Reine Web-App ohne Server: läuft über GitHub Pages, Schlüssel bleiben nur im 
   - ElevenLabs: Konto auf elevenlabs.io → Profil/Einstellungen → *API Keys* → Key erstellen (Berechtigung Text to Speech). Stimme unter *Voices* wählen → Voice-ID kopieren. Der Gratis-Plan enthält 10.000 Credits pro Monat (privat nutzbar, ca. 1 Credit je Zeichen), Starter ab etwa $5–6/Monat für 30.000.
 - **Kalender im Ruhemodus:** Google Kalender → Einstellungen → Kalender → „Kalender integrieren“ → Einbettungs-Link.
 
+## Gedächtnis, Stundenplan, Briefe
+
+- **Gedächtnis:** „Kira, merk dir: Max mag keine Pilze“ – „Vergiss das mit den Pilzen“ – „Was weißt du über Lena?“. Einträge stehen unter ⚙️ → 🧠 Gedächtnis (bearbeiten, löschen, 🔒 privat = nur für Erwachsene). Keine Passwörter oder PINs speichern.
+- **Stundenplan:** Kachel 🎒 Schule & Briefe → 📷 Stundenplan fotografieren, oder per Sprache („Lena hat dienstags um 8 Turnen, Turnsachen mitnehmen“). Dann: „Was braucht Lena morgen?“. Abends (Standard 19 Uhr) erinnert KIRA ans Taschepacken – am Tablet und als Push am Handy des Kindes.
+- **Briefe:** 📷 → „Brief“ – KIRA fasst zusammen, sagt was zu tun ist und trägt Fristen als Erinnerung (Vortag 18 Uhr) und im Familienkalender ein. Alle Briefe stehen unter 🎒 Schule & Briefe.
+
 ## Wenn das Mikrofon nicht reagiert
 
 ⚙️ → **Zugang → 🔧 Mikrofon testen** zeigt, was am Gerät passiert (Browser, Erlaubnis, Sprache, Protokoll) – ein Screenshot davon hilft bei der Fehlersuche. Häufige Ursachen:
@@ -118,6 +124,8 @@ Es gibt drei Wege, die sich ergänzen:
 | **Push (ntfy)** | „Sag den Kindern …“ als Benachrichtigung; vom Handy aus Nachrichten an die Küche schicken | App **ntfy** (Android/iOS, gratis) → Familien-Kanal abonnieren (+ eigener Kanal `…-name`) |
 | **KIRA am Handy** | Gleiche Einkaufsliste, Rezepte, Wochenplan, Vorrat, Pinnwand, Kalender; KIRA fragen ohne eigenen Key | ⚙️ → **Handys & Pinnwand** → **📱 QR-Code** am Handy scannen → Person wählen → „Zum Startbildschirm“ |
 | **Google-Kalender** | Familienkalender in der normalen Kalender-App | „Mit Familie teilen“ (siehe oben) |
+
+**Was abgeglichen wird** (über den eigenen Server, etwa jede Minute und wenige Sekunden nach jeder Änderung): Einkaufsliste, Wochenplan, Rezepte, Erinnerungen, Vorrat, Pinnwand, Gedächtnis, Stundenplan, Briefe. **Was am Gerät bleibt:** API-Keys, Stimmproben, Einstellungen. Ändern zwei Geräte gleichzeitig dieselbe Liste, führt KIRA die Änderungen zusammen (Hinzugefügtes bleibt, Gelöschtes bleibt gelöscht).
 
 Der QR-Code enthält Server-Adresse, Server-Token und Push-Kanal (nicht den Anthropic-Key) – nur Familienmitgliedern zeigen. Der Push-Kanal ist wie ein Passwort: lang und zufällig lassen (Knopf „🎲 Kanal erzeugen“). Am Handy installiert, erscheint KIRA auch im **Teilen-Menü** – so landet ein Rezept-Link mit zwei Tipps im Rezeptbuch.
 

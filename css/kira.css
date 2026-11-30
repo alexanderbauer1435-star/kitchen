@@ -424,3 +424,13 @@ ol.steps{padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:
 .voice-list{max-height:55vh;overflow:auto}
 .voice-list .btn{flex-direction:column;align-items:flex-start;gap:2px;min-height:56px;text-align:left}
 .voice-list .btn.muted{opacity:.6}
+
+/* ---------- v8: Gedächtnis, Schule & Briefe ---------- */
+.mem-item{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:1rem;line-height:1.35}
+.mem-item .t{flex:1}
+#school h3{margin-top:14px;font-size:1.05rem}
+.letter-item{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:8px 0;display:flex;flex-direction:column;gap:6px;background:var(--surface)}
+.letter-item.done{opacity:.55}
+.letter-item .ls{font-size:.95rem;line-height:1.4}
+.letter-item .ld{font-weight:600;color:var(--amber)}
+#schoolDeadlines{font-weight:600}

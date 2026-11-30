@@ -39,7 +39,7 @@ async function openSettings() {
   $("originHint").textContent = location.origin;
   draftProfiles = JSON.parse(JSON.stringify(S.profiles));
   draftPvKeyword = null;
-  renderProfilesEditor(); fillRoleMembers(); showWakeFields(); showRoleFields(); renderPvStatus();
+  renderProfilesEditor(); fillRoleMembers(); showWakeFields(); showRoleFields(); renderPvStatus(); renderMemory(); fillMemoryAbout();
   $("sVoiceTrust").value = String(S.voiceTrust); $("sPvSens").value = String(S.pvSensitivity);
   $("voiceIdNote").textContent = (S.voiceTapBroken || IS_ANDROID) ? "Hinweis: Auf Android teilt sich das Mikrofon nicht mit der Google-Spracherkennung. Die Stimme wird daher am Aktivierungswort erkannt – dafür das Offline-Aktivierungswort (Picovoice) einrichten. Ohne erkennt KIRA niemanden automatisch und fragt nach, wenn es wichtig ist." : "";
   $("sVoiceTap").closest(".toggle").hidden = IS_ANDROID;

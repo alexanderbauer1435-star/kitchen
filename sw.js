@@ -1,6 +1,6 @@
 /* KIRA – Service Worker: Netz zuerst, Offline-Rückfall auf die App-Dateien */
-const CACHE = "kira-v7-2";
-const SHELL = ["./", "index.html", "css/kira.css", "vendor/qrcode.js", "js/store.js", "js/ui.js", "js/voice.js", "js/voiceid.js", "js/wakepv.js", "js/calendar.js", "js/family.js", "js/radio.js", "js/pantry.js", "js/briefing.js", "js/backup.js", "js/tools.js",
+const CACHE = "kira-v8";
+const SHELL = ["./", "index.html", "css/kira.css", "vendor/qrcode.js", "js/store.js", "js/ui.js", "js/voice.js", "js/voiceid.js", "js/wakepv.js", "js/calendar.js", "js/family.js", "js/memory.js", "js/school.js", "js/radio.js", "js/pantry.js", "js/briefing.js", "js/backup.js", "js/tools.js",
   "js/recipe.js", "js/planner.js", "js/commands.js", "js/motion.js", "js/quick.js", "js/home.js", "js/shopping.js", "js/dashboard.js", "js/claude.js", "js/settings.js", "js/main.js", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "manifest.webmanifest"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {})); self.skipWaiting(); });

@@ -195,6 +195,19 @@
   <div id="remindEmpty" class="note">Keine Erinnerungen. Sag z. B. „Kira, erinnere mich um 17 Uhr an den Elternabend“.</div>
 </aside>
 
+<aside id="school" class="drawer">
+  <div class="drawer-head"><h2>🎒 Schule &amp; Briefe</h2><button class="iconbtn" data-close="school">✕</button></div>
+  <div id="schoolDeadlines" class="note"></div>
+  <h3>📚 Stundenplan</h3>
+  <div class="row"><button class="btn" id="ttPhoto">📷 Stundenplan fotografieren</button></div>
+  <div id="ttList"></div>
+  <div class="toggle"><span>Abends ans Taschepacken erinnern</span><input type="checkbox" id="sPackReminder"></div>
+  <div class="field"><label for="sPackTime">Uhrzeit</label><input type="time" id="sPackTime"></div>
+  <h3>✉️ Briefe &amp; Fristen</h3>
+  <div class="row"><button class="btn" id="letterPhoto">📷 Brief fotografieren</button></div>
+  <div id="letterList"></div>
+</aside>
+
 <!-- Koch-Modus -->
 <section id="recipe" class="overlay">
   <div class="recipe-head">
@@ -418,6 +431,16 @@
     </details>
 
     <details>
+      <summary>🧠 Gedächtnis</summary>
+      <div class="note">Was KIRA sich merken soll („Kira, merk dir …“). Wird mit den Handys abgeglichen. 🔒 Private Einträge sehen Kinder nicht – trotzdem keine Passwörter oder PINs speichern.</div>
+      <div id="memoryList"></div>
+      <div class="field"><label for="memText">Neuer Eintrag</label><input id="memText" placeholder="z. B. Max mag keine Pilze"></div>
+      <div class="row"><div class="field"><label for="memAbout">Gehört zu</label><select id="memAbout"></select></div>
+        <div class="toggle"><span>🔒 Privat</span><input type="checkbox" id="memPrivate"></div></div>
+      <div class="row"><button class="btn" id="memAdd">＋ Merken</button></div>
+    </details>
+
+    <details>
       <summary>📅 Google-Familienkalender</summary>
       <div class="note">KIRA legt in deinem Google-Konto einen eigenen Kalender an (z. B. „Familienkalender“) und darf nur diesen lesen und ändern – deine anderen Kalender bleiben unberührt. Er erscheint automatisch in der Google-Kalender-App am Handy und lässt sich mit der Familie teilen. Voraussetzung: der eigene KIRA-Server (unten) mit Google-Zugang – Anleitung im README.</div>
       <div class="toggle"><span>Familienkalender verwenden</span><input type="checkbox" id="sCalEnabled"></div>
@@ -505,7 +528,7 @@
     </details>
 
     <div class="row"><button class="btn primary big" id="saveBtn">Speichern</button></div>
-    <div class="note center">KIRA · Kin Intelligence for Routines &amp; Assistance · v7.2</div>
+    <div class="note center">KIRA · Kin Intelligence for Routines &amp; Assistance · v8</div>
   </div>
 </div>
 
@@ -527,6 +550,8 @@
 <script src="js/backup.js"></script>
 <script src="js/calendar.js"></script>
 <script src="js/family.js"></script>
+<script src="js/memory.js"></script>
+<script src="js/school.js"></script>
 <script src="js/claude.js"></script>
 <script src="js/briefing.js"></script>
 <script src="js/quick.js"></script>

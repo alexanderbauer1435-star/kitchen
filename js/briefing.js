@@ -34,6 +34,13 @@ async function buildBriefing() {
     const c = calSpoken(today);
     if (c) lines.push(["📅", "Im Familienkalender heute: " + c + "."]);
   }
+  const tt = ttFor(isoWeekday(today));
+  if (tt.length) {
+    const byM = {}; tt.forEach(t => (byM[memAboutName(t.member)] = byM[memAboutName(t.member)] || []).push(t));
+    lines.push(["🎒", "Heute: " + Object.entries(byM).map(([n, l]) => n + " " + l.map(t => t.what + (t.bring ? " (" + t.bring + ")" : "")).join(", ")).join("; ") + "."]);
+  }
+  const dl = openDeadlines(3);
+  if (dl.length) lines.push(["⏰", "Fristen: " + dl.slice(0, 3).map(x => dayName(x.d.date) + " " + x.d.what).join(", ") + "."]);
   const on = openNotes();
   if (on.length) lines.push(["📌", "Auf der Pinnwand: " + on.slice(0, 3).map(n => (n.to && n.to !== "alle" ? "für " + n.to + ": " : "") + n.text).join(". ") + "."]);
 

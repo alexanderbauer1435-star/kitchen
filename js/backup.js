@@ -10,7 +10,10 @@ const SYNC_COLS = {
   recipes:   { get: () => book,      set: v => { book = v;      store.set("recipes", book);        renderBook(); } },
   reminders: { get: () => reminders, set: v => { reminders = v; store.set("reminders", reminders); renderReminders(); renderSide(); } },
   pantry:    { get: () => pantry,    set: v => { pantry = v;    store.set("pantry", pantry);       renderPantry(); renderSide(); } },
-  notes:     { get: () => notes,     set: v => { notes = v;     store.set("notes", notes);         renderNotes(); renderSide(); } }
+  notes:     { get: () => notes,     set: v => { notes = v;     store.set("notes", notes);         renderNotes(); renderSide(); } },
+  memory:    { get: () => memory,    set: v => { memory = v;    store.set("memory", memory);       renderMemory(); } },
+  timetable: { get: () => timetable, set: v => { timetable = v; store.set("timetable", timetable); renderSchool(); } },
+  letters:   { get: () => letters,   set: v => { letters = v;   store.set("letters", letters);     renderSchool(); renderSide(); } }
 };
 const SECRET_KEYS = ["key", "openaiKey", "elevenKey", "todoistToken", "haToken", "serverToken", "pin", "pvKey", "ntfyTopic"];
 
@@ -45,6 +48,34 @@ $("backupFile").addEventListener("change", e => { const f = e.target.files && e.
 
 /* ---------------- Sync über den eigenen Server ---------------- */
 let syncMeta = store.get("syncMeta", {});   // { col: Zeitstempel der letzten lokalen Änderung }
+let syncSynced = store.get("syncSynced", {}); // { col: Stand, der zuletzt mit dem Server übereinstimmte }
+let syncBase = store.get("syncBase", {});     // { col: IDs/Schlüssel beim letzten Abgleich } – erkennt Löschungen
+
+/* Zusammenführen statt Überschreiben, wenn beide Seiten geändert haben
+   (z. B. Mama setzt am Handy Milch auf die Liste, während am Tablet Brot dazukommt) */
+function syncIds(v) { return Array.isArray(v) ? v.map(x => x && x.id).filter(Boolean) : (v && typeof v === "object" ? Object.keys(v) : []); }
+function mergeCol(local, remote, baseIds) {
+  const base = new Set(baseIds || []);
+  if (Array.isArray(local) && Array.isArray(remote)) {
+    const lMap = new Map(local.filter(x => x && x.id).map(x => [x.id, x]));
+    const rIds = new Set(remote.map(x => x && x.id));
+    const out = [];
+    for (const r of remote) {
+      if (!r || !r.id) { out.push(r); continue; }
+      if (base.has(r.id) && !lMap.has(r.id)) continue;            // hier gelöscht
+      out.push(lMap.has(r.id) ? lMap.get(r.id) : r);               // auf beiden Seiten: hiesige Fassung
+    }
+    for (const l of local) if (l && l.id && !rIds.has(l.id) && !base.has(l.id)) out.push(l);   // hier neu
+    return out;
+  }
+  if (local && remote && typeof local === "object" && typeof remote === "object") {
+    const out = {};
+    for (const k of Object.keys(remote)) { if (base.has(k) && !(k in local)) continue; out[k] = k in local ? local[k] : remote[k]; }
+    for (const k of Object.keys(local)) if (!(k in remote) && !base.has(k)) out[k] = local[k];
+    return out;
+  }
+  return local;
+}
 let syncTimer = null, syncBusy = false, syncApplying = false, syncInfo = "";
 
 function syncReady() { return !!(S.serverSync && S.serverUrl && S.serverToken); }
@@ -68,14 +99,26 @@ async function syncNow() {
     syncApplying = true;
     for (const [k, c] of Object.entries(SYNC_COLS)) {
       const r = remote[k];
-      if (r && (r.ts || 0) > (syncMeta[k] || 0)) { c.set(r.value); syncMeta[k] = r.ts; }
+      if (!r || (r.ts || 0) <= (syncSynced[k] || 0)) continue;           // am Server nichts Neues
+      const localDirty = (syncMeta[k] || 0) > (syncSynced[k] || 0);
+      if (localDirty) { c.set(mergeCol(c.get(), r.value, syncBase[k])); syncMeta[k] = Math.max(Date.now(), (r.ts || 0) + 1); }   // beide geändert → zusammenführen
+      else { c.set(r.value); syncMeta[k] = r.ts; syncSynced[k] = r.ts; syncBase[k] = syncIds(r.value); }
     }
     syncApplying = false;
     store.set("syncMeta", syncMeta);
-    // 2. Eigene neuere Stände hochladen
+    // 2. Eigene neuere Stände hochladen (auch Listen, die der Server noch gar nicht kennt)
     const up = {};
-    for (const [k, c] of Object.entries(SYNC_COLS)) if ((syncMeta[k] || 0) > ((remote[k] && remote[k].ts) || 0)) up[k] = { ts: syncMeta[k], value: c.get() };
+    for (const [k, c] of Object.entries(SYNC_COLS)) {
+      const rts = (remote[k] && remote[k].ts) || 0, v = c.get();
+      if (!remote[k] && !syncMeta[k] && syncIds(v).length) syncMeta[k] = Date.now();
+      if ((syncMeta[k] || 0) > rts) up[k] = { ts: syncMeta[k], value: v };
+    }
     if (Object.keys(up).length) await serverFetch("/sync", { method: "PUT", body: JSON.stringify({ data: up }) });
+    for (const [k, c] of Object.entries(SYNC_COLS)) {
+      const ts = up[k] ? up[k].ts : remote[k] && remote[k].ts;
+      if (ts && (syncMeta[k] || 0) <= ts) { syncSynced[k] = ts; syncBase[k] = syncIds(c.get()); }
+    }
+    store.set("syncSynced", syncSynced); store.set("syncBase", syncBase); store.set("syncMeta", syncMeta);
     syncInfo = "✓ Synchronisiert um " + new Date().toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" });
   } catch (e) {
     syncApplying = false;

@@ -251,7 +251,8 @@ function renderReminders() {
 
 /* Schubladen öffnen */
 function openDrawer(id) {
-  ["shop", "book", "plan", "remind", "pantry"].forEach(d => $(d).classList.toggle("open", d === id));
+  ["shop", "book", "plan", "remind", "pantry", "school"].forEach(d => $(d).classList.toggle("open", d === id));
+  if (id === "school") renderSchool();
   activity();
   if (id === "pantry") renderPantry();
   if (id === "book") renderBook(); if (id === "plan") renderPlan(); if (id === "remind") renderReminders(); if (id === "shop") tdSync();

@@ -56,7 +56,9 @@ const DEFAULTS = {
   // Google-Familienkalender (über den KIRA-Server)
   calEnabled: false, calName: "Familienkalender",
   // Rezepte & Wochenplaner
-  webFetch: true, foodPrefs: "", planPeople: 4, planBudget: "", planMaxMinutes: 40
+  webFetch: true, foodPrefs: "", planPeople: 4, planBudget: "", planMaxMinutes: 40,
+  // Schule
+  packReminder: true, packTime: "19:00"
 };
 
 const store = {
