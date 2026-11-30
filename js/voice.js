@@ -6,71 +6,248 @@
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let listening = false, busy = false, speaking = false;
 
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
+const IS_SAMSUNG_BROWSER = /SamsungBrowser/i.test(navigator.userAgent);
+function isInstalledApp() {
+  try { return matchMedia("(display-mode: fullscreen)").matches || matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; } catch (e) { return false; }
+}
+
 function updateMic() {
   const b = $("micBtn");
   b.className = "";
-  const hearing = listening || !!wakeCapture;
-  if (hearing) { b.classList.add("listening"); b.textContent = "⏹"; }
+  const hearing = listening || micPending || !!wakeCapture;
+  if (hearing) { b.classList.add("listening"); if (micPending && !listening) b.classList.add("starting"); b.textContent = "⏹"; }
   else if (busy) { b.classList.add("busy"); b.textContent = "⏳"; }
   else if (speaking) { b.classList.add("speaking"); b.textContent = "🔊"; }
   else b.textContent = "🎤";
+  b.setAttribute("aria-label", hearing ? "Zuhören beenden" : "Sprechen");
   const rm = $("rMic"); if (rm) { rm.classList.toggle("listening", hearing); rm.textContent = hearing ? "⏹" : "🎤"; }
 }
 
-const STT_ERRORS = {
-  "not-allowed": "Mikrofon blockiert – in Chrome beim Schloss-Symbol neben der Adresse erlauben.",
-  "service-not-allowed": "Spracherkennung nicht erlaubt (die Seite muss über https laufen).",
-  "network": "Spracherkennung braucht Internet – Verbindung prüfen.",
-  "no-speech": "Nichts gehört – nochmal tippen und sprechen.",
-  "audio-capture": "Kein Mikrofon gefunden.",
-  "aborted": "Abgebrochen."
-};
-
-/* ---------------- Einmal zuhören (Mikrofon-Knopf) ---------------- */
-let rec = null, recWatchdog = null;
-function startListening() {
-  if (!SR) { setStatus("Spracherkennung nicht verfügbar – bitte Chrome verwenden oder tippen."); return; }
-  if (busy) { setStatus("⏳ Moment, ich antworte noch …"); return; }
-  if (listening) return;
-  stopSpeaking();
-  unlockAudio();
-  activity();
-  // Läuft schon die „Hey Kira“-Erkennung, einfach diese zum Zuhören nutzen (kein Neustart, keine Lücke)
-  if (wakeRec) { wakeListenNow(); return; }
-  rec = new SR();
-  rec.lang = S.lang; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-  let finalText = "", lastErr = null;
-  if (Date.now() - vidTurnTs > 4000) vidMarkTurn();
-  rec.onstart = () => { listening = true; updateMic(); setStatus("🎤 Ich höre zu …"); radioDuck("listen", true); };
-  rec.onresult = e => {
-    let interim = "";
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const r = e.results[i];
-      if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
-    }
-    setPartial((finalText + " " + interim).trim());
-  };
-  rec.onerror = e => { lastErr = e.error; };
-  rec.onend = () => {
-    clearTimeout(recWatchdog);
-    listening = false; rec = null; updateMic(); setPartial(""); radioDuck("listen", false);
-    if (lastErr && vidTapConflict(lastErr) && !finalText.trim()) { setTimeout(startListening, 300); return; }
-    setTimeout(wakeStart, 400);
-    const t = finalText.trim();
-    if (t) routeVoice(t);
-    else setStatus(lastErr ? (STT_ERRORS[lastErr] || "Fehler: " + lastErr) : "Nichts verstanden – nochmal?");
-  };
-  try {
-    rec.start(); listening = true; updateMic();
-    // Sicherheitsnetz: manche Android-Versionen melden das Ende nie
-    const mine = rec;
-    recWatchdog = setTimeout(() => { if (rec === mine && listening) { try { mine.abort(); } catch (e) {} setTimeout(() => { if (rec === mine) mine.onend && mine.onend(); }, 600); } }, 15000);
-  } catch (e) { rec = null; listening = false; updateMic(); setStatus("Mikrofon konnte nicht starten: " + e.message); }
+/* ---------------- Protokoll für die Mikrofon-Diagnose ---------------- */
+const micLogBuf = [];
+function micLog(x) {
+  const d = new Date();
+  micLogBuf.push(d.toLocaleTimeString("de-AT", { hour12: false }) + "." + String(d.getMilliseconds()).padStart(3, "0") + "  " + x);
+  if (micLogBuf.length > 80) micLogBuf.shift();
 }
-function stopListening() { if (rec && listening) { try { rec.stop(); } catch (e) {} } }
+
+/* Ergebnisse zusammenführen: Android liefert Teile manchmal doppelt oder aufsummiert */
+function mergeTranscript(acc, t) {
+  t = String(t || "").trim(); acc = String(acc || "").trim();
+  if (!t) return acc; if (!acc) return t;
+  const a = norm(acc), b = norm(t);
+  if (!b || a === b) return acc;
+  if (b.startsWith(a)) return t;
+  if (a.endsWith(b) || a.includes(b)) return acc;
+  return acc + " " + t;
+}
+
+/* Erkennungssprache – fällt automatisch auf Deutsch (Deutschland) zurück, falls das Gerät z. B. de-AT nicht kann */
+function sttLang() { const fb = store.get("sttFallback", null); return fb && fb.from === S.lang ? fb.to : S.lang; }
+function setSttFallback(to) { store.set("sttFallback", { from: S.lang, to }); micLog("Sprache → " + to); }
+
+/* ---------------- Mikrofon-Knopf: einmal zuhören ----------------
+   Immer eine eigene, frische Erkennung. Vorher wird alles beendet, was das
+   Mikrofon belegt (Aktivierungswort, Picovoice, Stimm-Abgriff) – Android
+   erlaubt nur eine Aufnahme gleichzeitig. */
+let rec = null, recWatchdog = null, recStartGuard = null, micPending = false, micUserStop = false, micDiscard = false, micFailCount = 0;
+
+async function releaseMic() {
+  const waits = [];
+  if (wakeCapture) { clearTimeout(wakeCapture.timer); wakeCapture = null; }
+  if (wakeRec) waits.push(wakeStopGoogle());
+  if (typeof pv !== "undefined" && pv && pv.subscribed) waits.push(pvPause());
+  if (typeof vidTap !== "undefined" && vidTap && IS_ANDROID) { vidTapStop(); waits.push(sleep(150)); }
+  if (!waits.length) return false;
+  micLog("Mikrofon wird freigegeben");
+  await Promise.race([Promise.all(waits), sleep(1000)]);
+  if (IS_ANDROID) await sleep(200);
+  return true;
+}
+
+async function startListening(sink) {
+  if (typeof sink !== "function") sink = null;
+  if (!SR) { if (sink) sink("", "unsupported"); else micProblem("unsupported"); return; }
+  if (busy && !sink) { setStatus("⏳ Moment, ich antworte noch …"); return; }
+  if (listening || micPending) return;
+  micPending = true; micUserStop = false; micDiscard = false;
+  updateMic(); setStatus("🎤 Mikrofon startet …"); setPartial("");
+  micLog(sink ? "Test gestartet" : "Mikrofon-Knopf");
+  stopSpeaking(); unlockAudio(); activity();
+  if (typeof dashClose === "function") dashClose();
+  await releaseMic();
+  if (!micPending || micUserStop) { micPending = false; updateMic(); setStatus("Gestoppt."); setTimeout(wakeStart, 500); return; }
+  if (Date.now() - vidTurnTs > 4000) vidMarkTurn();
+  runRecognition(sttLang(), 0, sink);
+}
+
+function runRecognition(lang, attempt, sink) {
+  const r = new SR(); rec = r;
+  r.lang = lang; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+  let finalText = "", interim = "", lastErr = null, started = false, heard = false;
+  r.onstart = () => {
+    if (rec !== r) return;
+    started = true; micPending = false; listening = true; updateMic();
+    setStatus("🎤 Ich höre zu …"); radioDuck("listen", true); micLog("hört zu (" + lang + ")");
+  };
+  r.onaudiostart = () => micLog("Ton kommt an");
+  r.onspeechstart = () => { heard = true; micLog("Sprache erkannt"); };
+  r.onresult = e => {
+    let fin = "", inter = "";
+    for (let i = 0; i < e.results.length; i++) {
+      const x = e.results[i];
+      if (x.isFinal) fin = mergeTranscript(fin, x[0].transcript); else inter += " " + x[0].transcript;
+    }
+    if (fin) finalText = mergeTranscript(finalText, fin);
+    interim = inter.trim();
+    if (finalText || interim) heard = true;
+    const shown = mergeTranscript(finalText, interim);
+    setPartial(shown); if (sink && sink.onPartial) sink.onPartial(shown);
+  };
+  r.onnomatch = () => { if (!lastErr) lastErr = "no-match"; micLog("nicht verstanden"); };
+  r.onerror = e => { lastErr = e.error; micLog("Fehler: " + e.error + (e.message ? " (" + e.message + ")" : "")); };
+  r.onend = () => {
+    if (rec !== r) return;
+    clearTimeout(recWatchdog); clearTimeout(recStartGuard);
+    rec = null; listening = false; radioDuck("listen", false);
+    const text = mergeTranscript(finalText, interim).trim();     // ohne Endergebnis zählt das letzte Zwischenergebnis
+    micLog("Ende" + (text ? ": „" + text + "“" : lastErr ? " (" + lastErr + ")" : ""));
+    if (!text && !micUserStop && !micDiscard) {
+      // Sprache vom Gerät nicht unterstützt → Deutsch (Deutschland)
+      if (lastErr === "language-not-supported" && lang !== "de-DE" && attempt < 2) {
+        setSttFallback("de-DE"); micPending = true; updateMic();
+        setTimeout(() => runRecognition("de-DE", attempt + 1, sink), 150); return;
+      }
+      // Mikrofon war noch belegt (z. B. vom Aktivierungswort) oder die Erkennung kam nicht in Gang → einmal neu
+      if (attempt === 0 && (lastErr === "aborted" || lastErr === "audio-capture" || (!started && !lastErr))) {
+        micPending = true; updateMic(); micLog("zweiter Versuch");
+        setTimeout(() => runRecognition(lang, attempt + 1, sink), 700); return;
+      }
+    }
+    micPending = false; updateMic(); setPartial("");
+    setTimeout(wakeStart, 500);
+    if (sink) { sink(micDiscard ? "" : text, text ? null : (lastErr || (started ? (heard ? "no-match" : "no-speech") : "no-start"))); return; }
+    if (micDiscard) { setStatus("Gestoppt."); return; }
+    if (text) { micFailCount = 0; routeVoice(text); return; }
+    if (micUserStop) { setStatus("Gestoppt."); return; }
+    micProblem(lastErr || (started ? (heard ? "no-match" : "no-speech") : "no-start"));
+  };
+  try { r.start(); micLog("Erkennung gestartet (" + lang + ")"); }
+  catch (e) {
+    rec = null; micPending = false; listening = false; updateMic(); micLog("Start fehlgeschlagen: " + e.message);
+    if (sink) sink("", "start-failed"); else micProblem("start-failed", e.message);
+    return;
+  }
+  // Kommt die Erkennung nicht in Gang, nach 6 s abbrechen (dann ein zweiter Versuch)
+  recStartGuard = setTimeout(() => {
+    if (rec === r && !started) { micLog("startet nicht"); try { r.abort(); } catch (e) {} setTimeout(() => { if (rec === r) r.onend(); }, 900); }
+  }, 6000);
+  // Sicherheitsnetz: manche Android-Versionen melden das Ende nie
+  recWatchdog = setTimeout(() => {
+    if (rec === r) { micLog("Zeitlimit"); try { r.stop(); } catch (e) {} setTimeout(() => { if (rec === r) r.onend(); }, 1500); }
+  }, 20000);
+}
+/* Zweites Tippen = fertig gesprochen (das Gesagte wird verarbeitet) */
+function stopListening() {
+  if (!rec && !micPending) return;
+  micUserStop = true;
+  if (micPending && !rec) { micPending = false; updateMic(); setStatus("Gestoppt."); return; }
+  if (rec) { try { rec.stop(); } catch (e) {} const r = rec; setTimeout(() => { if (rec === r) r.onend(); }, 2500); }
+}
+/* Stopp-Knopf / Einstellungen: abbrechen, nichts verarbeiten */
+function abortListening() {
+  if (!rec && !micPending) return;
+  micDiscard = true; micUserStop = true;
+  if (micPending && !rec) { micPending = false; updateMic(); return; }
+  if (rec) { try { rec.abort(); } catch (e) {} const r = rec; setTimeout(() => { if (rec === r) r.onend(); }, 1500); }
+}
+
+/* Verständliche Hilfe bei Mikrofon-Problemen */
+const micProblemShown = {};
+function micProblemText(code, detail) {
+  const app = isInstalledApp();
+  const permHelp = app
+    ? "Android: das KIRA-Symbol am Startbildschirm lange drücken → App-Info (ⓘ) → Berechtigungen → Mikrofon → „Bei Nutzung der App zulassen“. Danach KIRA schließen und neu öffnen."
+    : "Chrome: links neben der Adresse auf das Symbol tippen → Berechtigungen → Mikrofon → Zulassen, dann die Seite neu laden.";
+  const T = {
+    "not-allowed": ["Das Mikrofon ist für KIRA gesperrt.", permHelp],
+    "service-not-allowed": ["Die Spracherkennung ist auf diesem Gerät gesperrt.",
+      (IS_SAMSUNG_BROWSER ? "Samsung Internet kann keine Sprache erkennen – KIRA bitte in Google Chrome öffnen. " : "") +
+      "Android-Einstellungen → Apps → Chrome → Berechtigungen → Mikrofon → Zulassen. Außerdem muss die App „Google“ aktiv sein – sie erkennt die Sprache."],
+    "audio-capture": ["Das Mikrofon ist belegt oder nicht erreichbar.", "Andere Apps mit Mikrofon (Anruf, Sprachaufnahme, Videochat) schließen und nochmal tippen."],
+    "network": ["Die Spracherkennung braucht Internet.", "WLAN prüfen und nochmal tippen."],
+    "no-speech": ["Ich habe nichts gehört.", "Nach dem Antippen kurz warten, bis der Knopf rot pulsiert, dann sprechen – ruhig etwas lauter oder näher am Tablet."],
+    "no-match": ["Ich habe dich nicht verstanden.", "Bitte nochmal, etwas deutlicher."],
+    "language-not-supported": ["Die eingestellte Sprache wird nicht unterstützt.", "Einstellungen → Zugang → Sprache auf „Deutsch (Deutschland)“ stellen."],
+    "no-start": ["Das Mikrofon startet nicht.", "KIRA einmal ganz schließen und neu öffnen. Bleibt es so: Android-Einstellungen → Apps → „Google“ aktivieren bzw. aktualisieren."],
+    "start-failed": ["Das Mikrofon konnte nicht starten.", detail || "Nochmal tippen."],
+    "aborted": ["Die Spracherkennung wurde unterbrochen.", "Nochmal tippen."],
+    "unsupported": ["Dieser Browser kann keine Sprache erkennen.", "KIRA bitte in Google Chrome öffnen (nicht Samsung Internet oder Firefox) und von dort installieren. Tippen geht immer."]
+  };
+  return T[code] || ["Spracherkennung meldet: " + code, "Nochmal tippen. Hilft das nicht, die Mikrofon-Diagnose öffnen."];
+}
+function micProblem(code, detail) {
+  const [title, help] = micProblemText(code, detail);
+  micFailCount++;
+  setStatus("🎤 " + title + " Nochmal tippen.");
+  const minor = code === "no-speech" || code === "no-match" || code === "aborted";
+  if (minor && micFailCount < 3) return;
+  if (micProblemShown[code] && Date.now() - micProblemShown[code] < 3 * 60000) return;
+  micProblemShown[code] = Date.now();
+  const box = el("div", "msg warn mic-help");
+  box.append(el("b", null, "🎤 " + title), el("div", null, help));
+  const b = el("button", "btn", "🔧 Mikrofon-Diagnose");
+  b.addEventListener("click", () => micDiagnose());
+  box.appendChild(b);
+  newGroup(); addEl(box); scrollDown();
+}
+
+/* Diagnose: zeigt, was Browser und Spracherkennung wirklich tun – für Screenshots */
+async function micDiagnose() {
+  abortListening();
+  const ua = navigator.userAgent;
+  const chrome = (ua.match(/Chrome\/(\d+)/) || [])[1], android = (ua.match(/Android (\d+(?:\.\d+)?)/) || [])[1];
+  let perm = "unbekannt";
+  try { perm = (await navigator.permissions.query({ name: "microphone" })).state; } catch (e) {}
+  const permDe = { granted: "erlaubt ✅", denied: "gesperrt ❌", prompt: "wird beim ersten Mal gefragt" }[perm] || perm;
+  const info = [
+    ["Gerät", (android ? "Android " + android : navigator.platform || "?") + (IS_SAMSUNG_BROWSER ? " · Samsung Internet ⚠️" : chrome ? " · Chrome " + chrome : "")],
+    ["Als App installiert", isInstalledApp() ? "ja" : "nein (im Browser)"],
+    ["Spracherkennung vorhanden", SR ? "ja" : "nein ❌"],
+    ["Mikrofon-Erlaubnis", permDe],
+    ["Erkennungssprache", sttLang()],
+    ["Aktivierungswort", S.wakeEnabled ? (S.wakeEngine === "picovoice" && pvConfigured() ? "offline (Picovoice) – " + pvState : "Google" + (wakeFatal ? " – blockiert" : "")) : "aus"],
+    ["Version", (document.querySelector(".note.center") || {}).textContent ? document.querySelector(".note.center").textContent.split("·").pop().trim() : "?"]
+  ];
+  const tbl = el("div", "diag-table");
+  info.forEach(([k, v]) => { const r = el("div", "diag-row"); r.append(el("span", null, k), el("b", null, v)); tbl.appendChild(r); });
+  const out = el("div", "diag-result", "Tippe auf „Test starten“ und sag z. B. „Wie spät ist es?“");
+  const logBox = el("pre", "diag-log", micLogBuf.slice(-25).join("\n") || "(noch keine Einträge)");
+  const startBtn = el("button", "btn primary", "▶ Test starten");
+  startBtn.addEventListener("click", () => {
+    startBtn.disabled = true; out.textContent = "🎤 Jetzt sprechen …";
+    const sink = (text, err) => {
+      startBtn.disabled = false; logBox.textContent = micLogBuf.slice(-25).join("\n");
+      if (text) out.textContent = "✅ Verstanden: „" + text + "“ – das Mikrofon funktioniert.";
+      else { const [t, h] = micProblemText(err); out.textContent = "❌ " + t + " " + h; }
+    };
+    sink.onPartial = t => { out.textContent = "🎤 " + t; logBox.textContent = micLogBuf.slice(-25).join("\n"); };
+    startListening(sink);
+    const iv = setInterval(() => { if (!document.body.contains(logBox)) return clearInterval(iv); logBox.textContent = micLogBuf.slice(-25).join("\n"); }, 400);
+  });
+  const copyBtn = el("button", "btn", "📋 Bericht kopieren");
+  copyBtn.addEventListener("click", () => {
+    const txt = info.map(([k, v]) => k + ": " + v).join("\n") + "\nErgebnis: " + out.textContent + "\n\n" + micLogBuf.join("\n") + "\n\n" + ua;
+    (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => copyBtn.textContent = "✓ Kopiert").catch(() => { copyBtn.textContent = "Kopieren nicht möglich – bitte Screenshot"; });
+  });
+  const row = el("div", "row"); row.append(startBtn, copyBtn);
+  await dialog("🔧 Mikrofon-Diagnose", [tbl, row, out, el("p", "note", "Protokoll:"), logBox], [{ label: "Schließen", value: true, primary: true }]);
+  abortListening();
+}
 
 /* ---------------- Aktivierungswort („Hey Kira“) ---------------- */
-let wakeRec = null, wakeCapture = null, wakeErrors = 0, wakeBlockedUntil = 0, wakeFatal = false;
+let wakeRec = null, wakeCapture = null, wakeErrors = 0, wakeBlockedUntil = 0, wakeFatal = false, wakeAborts = 0;
 
 function wakeVariants() {
   const w = norm(S.wakeWord || "Kira");
@@ -87,11 +264,11 @@ function isWakeWord(word) {
   if (n === base + "s" || n === base + "n") return true;
   return false;
 }
-function norm(s) { return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ß ]/g, "").trim(); }
+function norm(s) { return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ß ]/g, "").replace(/\s+/g, " ").trim(); }
 
 function wakeAllowed() {
-  return S.wakeEnabled && SR && !wakeFatal && !listening && !busy && !speaking && !document.hidden && !enrolling &&
-         !$("settings").classList.contains("open") && Date.now() > wakeBlockedUntil;
+  return S.wakeEnabled && SR && !wakeFatal && !listening && !micPending && !busy && !speaking && !document.hidden && !enrolling &&
+         !$("settings").classList.contains("open") && !$("dialog").classList.contains("open") && Date.now() > wakeBlockedUntil;
 }
 function wakeStart() {
   // Offline-Aktivierungswort (Picovoice): Google-Erkennung nur im Koch-Modus („weiter“ ohne Aktivierungswort)
@@ -99,41 +276,64 @@ function wakeStart() {
   if (pvActive() && pv.subscribed) pvPause();
   if (wakeRec || !wakeAllowed()) return;
   const r = new SR();
-  r.lang = S.lang; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
-  let err = null;
+  // Android beendet jede Sitzung nach einem Satz und liefert bei „continuous“ doppelte Ergebnisse – daher dort Einzelsätze
+  r.lang = sttLang(); r.continuous = !IS_ANDROID; r.interimResults = true; r.maxAlternatives = 1;
+  let err = null, handled = "", lastInterim = "";
   r.onresult = e => {
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const res = e.results[i], t = res[0].transcript;
-      if (res.isFinal) onWakeFinal(t); else onWakeInterim(t);
+    let fin = "", inter = "";
+    for (let i = 0; i < e.results.length; i++) {
+      const x = e.results[i];
+      if (x.isFinal) fin = mergeTranscript(fin, x[0].transcript); else inter += " " + x[0].transcript;
     }
+    if (fin && norm(fin) !== norm(handled)) {
+      let fresh = fin;
+      const hw = handled.trim() ? handled.trim().split(/\s+/) : [];
+      if (hw.length && norm(fin).startsWith(norm(handled))) fresh = fin.trim().split(/\s+/).slice(hw.length).join(" ");
+      handled = fin;
+      if (fresh.trim()) onWakeFinal(fresh);
+    }
+    lastInterim = inter.trim();
+    if (lastInterim) onWakeInterim(lastInterim);
   };
   r.onerror = e => { err = e.error; };
   r.onend = () => {
+    (r._waiters || []).forEach(f => f());
     if (wakeRec === r) wakeRec = null;
+    if (r._stopped) { renderWake(); return; }
+    // Android liefert manchmal kein Endergebnis – dann zählt das letzte Zwischenergebnis
+    if (!handled && lastInterim && !err) onWakeFinal(lastInterim);
     if (vidTapConflict(err)) err = null;
     if (err === "not-allowed" || err === "service-not-allowed") {
-      wakeFatal = true; setStatus(STT_ERRORS[err]); renderWake(); return;
+      wakeFatal = true; renderWake(); micLog("Aktivierungswort: " + err);
+      if (!rec && !micPending) setStatus("👂 " + micProblemText(err)[0] + " Aktivierungswort pausiert – Mikrofon-Knopf geht trotzdem.");
+      return;
     }
+    if (err === "language-not-supported" && sttLang() !== "de-DE") setSttFallback("de-DE");
+    if (err === "aborted") { wakeAborts++; if (wakeAborts > 5) { wakeBlockedUntil = Date.now() + 5000; wakeAborts = 0; } }
+    else wakeAborts = 0;
     if (err && err !== "no-speech" && err !== "aborted") { wakeErrors++; wakeBlockedUntil = Date.now() + Math.min(30000, 2000 * wakeErrors); }
-    else wakeErrors = 0;
+    else if (!err) wakeErrors = 0;
     renderWake();
-    if (err !== "aborted") setTimeout(wakeStart, wakeCapture ? 30 : 250);   // Android beendet nach jedem Satz – sofort weiter zuhören
+    setTimeout(wakeStart, err === "aborted" ? 400 : wakeCapture ? 60 : 250);   // Android beendet nach jedem Satz – sofort weiter zuhören
   };
   try { r.start(); wakeRec = r; renderWake(); } catch (e) { wakeBlockedUntil = Date.now() + 3000; }
 }
-function wakeStopGoogle() { const r = wakeRec; wakeRec = null; if (r) { r.onresult = null; try { r.abort(); } catch (e) {} } }
+/* Aktivierungswort-Erkennung beenden; das Versprechen erfüllt sich, sobald das Mikrofon frei ist */
+function wakeStopGoogle() {
+  const r = wakeRec; wakeRec = null;
+  if (!r) return Promise.resolve();
+  r._stopped = true; r.onresult = null;
+  return new Promise(res => {
+    const t = setTimeout(res, 1000);
+    (r._waiters = r._waiters || []).push(() => { clearTimeout(t); res(); });
+    try { r.abort(); } catch (e) { clearTimeout(t); res(); }
+  });
+}
 function wakePause() {
   wakeStopGoogle();
   pvPause();
   if (wakeCapture) { clearTimeout(wakeCapture.timer); wakeCapture = null; updateMic(); }
   renderWake();
-}
-/* Mikrofon-Knopf, während „Hey Kira“ aktiv ist: gleich zuhören, ohne Aktivierungswort */
-function wakeListenNow() {
-  dashClose();
-  wakeCapture = { parts: [], timer: null }; vidMarkTurn();
-  ackBeep(); setPartial("Ja? …"); setStatus("🎤 Ich höre zu …");
-  armCapture(8000); updateMic();
 }
 function renderWake() {
   const b = $("wakeBtn");
@@ -263,7 +463,7 @@ function deviceSpeak(text, my) {
     const done = () => { if (!finished && --left <= 0) { finished = true; resolve(); } };
     parts.forEach(p => {
       const u = new SpeechSynthesisUtterance(p);
-      u.lang = v ? v.lang : S.lang;
+      u.lang = v ? v.lang : (S.lang.startsWith("de") ? "de-DE" : S.lang);   // Android hat meist nur eine deutsche Stimme (de-DE)
       if (v) u.voice = v;
       u.rate = S.rate * rateFactor;
       u.onend = u.onerror = done;

@@ -128,7 +128,7 @@ $("rLess").addEventListener("click", () => { activity(); recipe && recipeServing
 $("rMore").addEventListener("click", () => { activity(); recipe && recipeServings(recipe.servings + 1); });
 $("rTimer").addEventListener("click", () => { activity(); unlockAudio(); recipeTimer(); });
 $("rMin").addEventListener("click", recipeMinimize);
-$("rMic").addEventListener("click", () => { unlockAudio(); activity(); if (listening) stopListening(); else if (wakeCapture) armCapture(10); else startListening(); });
+$("rMic").addEventListener("click", () => { unlockAudio(); activity(); if (listening || micPending) stopListening(); else if (wakeCapture) armCapture(10); else startListening(); });
 $("rClose").addEventListener("click", async () => { if (await confirmDialog("Koch-Modus beenden?", "Das Rezept wird geschlossen.", "Beenden")) recipeClose(); });
 $("recipeBtn").addEventListener("click", recipeOpen);
 $("rToShop").addEventListener("click", () => {

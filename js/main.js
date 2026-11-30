@@ -22,13 +22,13 @@ document.addEventListener("pointerdown", applyWakeLock, { once: true });
 /* Bedienung */
 $("micBtn").addEventListener("click", () => {
   unlockAudio(); activity();
-  if (listening) return stopListening();
-  if (wakeCapture) return armCapture(10);          // erneut tippen = fertig gesprochen
+  if (listening || micPending) return stopListening();   // erneut tippen = fertig gesprochen
+  if (wakeCapture) return armCapture(10);
   if (speaking) stopSpeaking();
   startListening();
 });
 $("stopBtn").addEventListener("click", () => {
-  stopListening(); stopSpeaking(); stopAlarm();
+  abortListening(); stopSpeaking(); stopAlarm();
   if (wakeCapture) { clearTimeout(wakeCapture.timer); wakeCapture = null; setPartial(""); updateMic(); }
   setStatus("Gestoppt.");
 });
@@ -69,6 +69,7 @@ async function start() {
   if (S.todoistToken) tdSync(false);
   if (location.protocol === "file:") addSystem( "Hinweis: Als lokale Datei geöffnet – Mikrofon, Aktivierungswort und „Bildschirm an“ funktionieren nur über die https-Adresse (GitHub Pages).");
   if (!SR) addSystem( "Spracherkennung wird in diesem Browser nicht unterstützt – bitte Chrome verwenden. Tippen geht trotzdem.");
+  else if (IS_SAMSUNG_BROWSER) addSystem("Du nutzt Samsung Internet – dort funktioniert die Spracheingabe nicht zuverlässig. Bitte KIRA in Google Chrome öffnen und von dort installieren.");
   if (/^#setup=/.test(location.hash)) { try { if (await phoneSetupFromHash()) applyAll(); } catch (e) { console.warn(e); } }
   calHandleReturn();
   if (!claudeReady()) showWelcome();

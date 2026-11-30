@@ -26,7 +26,7 @@ let draftProfiles = null, draftPvKeyword = null;
 
 async function openSettings() {
   if (claudeReady() && !(await requirePin("Einstellungen sind mit der Eltern-PIN geschützt."))) return;
-  wakePause(); stopListening();
+  wakePause(); abortListening();
   for (const [id, k] of Object.entries(FIELDS)) if ($(id)) $(id).value = S[k] == null ? "" : S[k];
   for (const [id, k] of Object.entries(CHECKS)) $(id).checked = !!S[k];
   $("rateVal").textContent = Number(S.rate).toFixed(2);
@@ -35,7 +35,8 @@ async function openSettings() {
   draftPvKeyword = null;
   renderProfilesEditor(); fillRoleMembers(); showWakeFields(); showRoleFields(); renderPvStatus();
   $("sVoiceTrust").value = String(S.voiceTrust); $("sPvSens").value = String(S.pvSensitivity);
-  $("voiceIdNote").textContent = S.voiceTapBroken ? "Hinweis: Auf diesem Gerät teilt sich das Mikrofon nicht mit der Google-Erkennung – für die Stimmerkennung das Offline-Aktivierungswort verwenden." : "";
+  $("voiceIdNote").textContent = (S.voiceTapBroken || IS_ANDROID) ? "Hinweis: Auf Android teilt sich das Mikrofon nicht mit der Google-Spracherkennung. Die Stimme wird daher am Aktivierungswort erkannt – dafür das Offline-Aktivierungswort (Picovoice) einrichten. Ohne erkennt KIRA niemanden automatisch und fragt nach, wenn es wichtig ist." : "";
+  $("sVoiceTap").closest(".toggle").hidden = IS_ANDROID;
   ["calResult", "ntfyResult"].forEach(id => $(id).textContent = "");
   if (S.calEnabled && calReady()) calStatus().then(t => { $("calResult").textContent = t; }).catch(() => {});
   showProviderFields();
@@ -261,6 +262,7 @@ function newMember(kid) {
 $("addProfile").addEventListener("click", () => { draftProfiles.push(newMember(false)); renderProfilesEditor(); });
 $("addKid").addEventListener("click", () => { draftProfiles.push(newMember(true)); renderProfilesEditor(); });
 $("voiceTestBtn").addEventListener("click", () => testVoiceId());
+$("micDiagBtn").addEventListener("click", () => { const l = $("sLang").value; if (l !== S.lang) { S.lang = l; saveS(); } micDiagnose(); });
 
 /* Aktivierungswort-Felder */
 $("sWakeEngine").addEventListener("change", showWakeFields);

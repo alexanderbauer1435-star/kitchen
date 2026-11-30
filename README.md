@@ -67,6 +67,17 @@ Reine Web-App ohne Server: läuft über GitHub Pages, Schlüssel bleiben nur im 
   - ElevenLabs: Konto auf elevenlabs.io → Profil/Einstellungen → *API Keys* → Key erstellen (Berechtigung Text to Speech). Stimme unter *Voices* wählen → Voice-ID kopieren. Der Gratis-Plan enthält 10.000 Credits pro Monat (privat nutzbar, ca. 1 Credit je Zeichen), Starter ab etwa $5–6/Monat für 30.000.
 - **Kalender im Ruhemodus:** Google Kalender → Einstellungen → Kalender → „Kalender integrieren“ → Einbettungs-Link.
 
+## Wenn das Mikrofon nicht reagiert
+
+⚙️ → **Zugang → 🔧 Mikrofon testen** zeigt, was am Gerät passiert (Browser, Erlaubnis, Sprache, Protokoll) – ein Screenshot davon hilft bei der Fehlersuche. Häufige Ursachen:
+
+- **Mikrofon gesperrt:** KIRA-Symbol lange drücken → App-Info → Berechtigungen → Mikrofon → „Bei Nutzung der App zulassen“ (im Browser: Symbol links neben der Adresse → Berechtigungen).
+- **Samsung Internet statt Chrome:** Die Spracheingabe braucht Google Chrome. KIRA in Chrome öffnen und von dort installieren.
+- **App „Google“ deaktiviert:** Chrome nutzt sie für die Spracherkennung (Android-Einstellungen → Apps → Google).
+- **Kein Internet:** Die Spracherkennung läuft über Google.
+
+Seit v7 startet der Mikrofon-Knopf immer eine eigene Erkennung und gibt vorher das Mikrofon frei (Aktivierungswort, Picovoice). Auch wenn Android kein „Endergebnis“ liefert, zählt das zuletzt Erkannte. Unterstützt das Gerät „Deutsch (Österreich)“ nicht, wechselt KIRA automatisch auf „Deutsch (Deutschland)“.
+
 ## Familie & Stimmerkennung
 
 1. ⚙️ → **Familie, Stimmen & Budget** → Personen anlegen (Name, „Auch genannt“ z. B. *Mama*, Kind ja/nein).

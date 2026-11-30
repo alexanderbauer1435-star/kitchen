@@ -279,7 +279,7 @@ async function handleInput(text, image, opts) {
   opts = opts || {};
   if (busy) return;
   if (!claudeReady()) { addSystem("Bitte zuerst den API-Key in den Einstellungen eintragen."); openSettings(); return; }
-  stopListening(); stopSpeaking(); wakePause();
+  abortListening(); stopSpeaking(); wakePause();
 
   const p = profile();
   const bd = budgetDecision();

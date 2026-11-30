@@ -35,7 +35,8 @@ function vidSince(ts, maxSec) {
 /* ---------------- Eigener Mikrofon-Abgriff ---------------- */
 let vidTap = null, vidTapStarting = false;
 function vidTapWanted() {
-  return S.voiceId && S.voiceTap && !S.voiceTapBroken && S.deviceRole !== "phone" && members().some(m => vidSamples(m).length) &&
+  // Android teilt das Mikrofon nicht zwischen zwei Aufnahmen – dort nur über das Offline-Aktivierungswort
+  return !IS_ANDROID && S.voiceId && S.voiceTap && !S.voiceTapBroken && S.deviceRole !== "phone" && members().some(m => vidSamples(m).length) &&
          !(typeof pvActive === "function" && pvActive()) && !document.hidden;
 }
 async function vidTapStart() {

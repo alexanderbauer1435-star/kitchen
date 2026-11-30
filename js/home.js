@@ -97,13 +97,13 @@ function showWelcome() {
   $("welcome").classList.add("open");
   setTimeout(() => $("wKey").focus(), 200);
 }
-$("wMic").addEventListener("click", async () => {
+/* Echter Test der Spracherkennung (nicht nur die Mikrofon-Freigabe) */
+$("wMic").addEventListener("click", () => {
   unlockAudio();
-  try {
-    const st = await navigator.mediaDevices.getUserMedia({ audio: true });
-    st.getTracks().forEach(t => t.stop());
-    $("wMicRes").textContent = "✅ Mikrofon ist freigegeben.";
-  } catch (e) { $("wMicRes").textContent = "❌ Kein Zugriff aufs Mikrofon – in Chrome beim Schloss-Symbol neben der Adresse erlauben."; }
+  $("wMicRes").textContent = "🎤 Sag jetzt etwas, z. B. „Hallo Kira“ …";
+  const sink = (text, err) => { $("wMicRes").textContent = text ? "✅ Verstanden: „" + text + "“ – das Mikrofon funktioniert." : "❌ " + micProblemText(err).join(" "); };
+  sink.onPartial = t => { if (t) $("wMicRes").textContent = "🎤 " + t; };
+  startListening(sink);
 });
 $("wVoice").addEventListener("click", () => { unlockAudio(); speak("Hallo, ich bin Kira. Schön, dass ich bei euch in der Küche wohnen darf.", true); });
 $("wMore").addEventListener("click", () => { $("welcome").classList.remove("open"); openSettings(); });
