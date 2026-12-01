@@ -439,3 +439,49 @@ ol.steps{padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:
 [hidden]{display:none!important}
 .hub-relay #quickModel,.hub-relay #usagebar .budget,.hub-relay #usagebar .sess,.hub-relay #uTts{display:none!important}
 #hubStatus:empty{display:none}
+
+/* v10 – Bilder, Malen & Lieder */
+.media-view{position:fixed;inset:0;z-index:52;background:var(--bg);display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.mv-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--line);flex-shrink:0}
+.mv-bar h2{flex:1;min-width:0;font-size:1.15rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mv-tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.mv-btn{min-height:48px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);font-size:1.05rem;cursor:pointer}
+.mv-btn.primary{background:var(--grad);border:0;color:#fff;font-weight:600}
+.mv-close{width:52px;height:52px;flex-shrink:0;border-radius:50%;border:1px solid var(--line);background:var(--surface2);font-size:1.4rem;cursor:pointer}
+.mv-body{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px;overflow:auto}
+.mv-img{max-width:100%;max-height:calc(100% - 36px);object-fit:contain;border-radius:12px}
+.mv-cap{color:var(--muted);font-size:.9rem;text-decoration:none}
+.mv-svg{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+.mv-svg svg{max-width:100%;max-height:100%;width:100%;height:100%;background:#fff;border-radius:12px}
+.color-box svg *{cursor:pointer}
+.palette{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;padding:4px 0;flex-shrink:0}
+.swatch{width:54px;height:54px;border-radius:50%;border:3px solid rgba(255,255,255,.25);cursor:pointer;font-size:1.3rem;transition:transform .12s}
+.swatch.on{border-color:#fff;transform:scale(1.15);box-shadow:0 0 0 3px var(--accent)}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;width:100%;align-self:stretch;align-content:start}
+.g-item{position:relative;display:flex;flex-direction:column;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px;cursor:pointer;text-align:left}
+.g-item img{width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:10px;background:#fff}
+.songs-grid .g-item img{aspect-ratio:16/9;object-fit:cover;background:#000}
+.g-title{font-weight:600;font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.g-del{position:absolute;top:12px;right:12px;background:rgba(0,0,0,.6);border-radius:50%;width:38px;height:38px;display:flex;align-items:center;justify-content:center}
+.yt-box{width:100%;max-width:calc((100vh - 130px) * 16 / 9);aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
+.yt-box iframe{width:100%;height:100%;border:0}
+.yt-msg{text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
+.pic-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:8px 0}
+.pic-grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;cursor:pointer}
+.draw-card img{width:100%;max-width:420px;background:#fff;border-radius:10px;display:block;margin:8px 0;cursor:pointer}
+.draw-prog{height:10px;background:var(--surface2);border-radius:6px;overflow:hidden;margin-top:10px}
+.draw-prog i{display:block;height:100%;width:3%;background:var(--grad);transition:width .4s}
+.song-list{display:flex;flex-direction:column;gap:8px;margin:6px 0}
+.song-item{display:flex;align-items:center;gap:10px}
+.song-item img{width:72px;height:54px;object-fit:cover;border-radius:8px;flex-shrink:0;background:#000}
+.song-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.song-title{font-size:.85rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nosleep{position:fixed;width:2px;height:2px;opacity:.01;pointer-events:none;bottom:0;left:0}
+@media print{
+  body.print-media > *:not(.media-view){display:none!important}
+  body.print-media .mv-bar,body.print-media .palette{display:none!important}
+  body.print-media .media-view{position:static;background:#fff;padding:0}
+  body.print-media .mv-svg svg{width:100%;height:auto;max-height:none;border-radius:0}
+  html,body.print-media{background:#fff!important;overflow:visible!important;height:auto!important}
+}

@@ -321,7 +321,7 @@ function wakeStart() {
 }
 /* Android: jeder Neustart der Google-Erkennung nimmt dem Radio kurz den Ton weg (und piept).
    Solange Radio läuft, daher nur Mikrofon-Knopf – außer mit dem Offline-Aktivierungswort. */
-function radioBlocksWake() { return IS_ANDROID && typeof radioWanted !== "undefined" && radioWanted && !recipeIsOpen(); }
+function radioBlocksWake() { return IS_ANDROID && ((typeof radioWanted !== "undefined" && radioWanted) || (typeof videoIsOpen === "function" && videoIsOpen())) && !recipeIsOpen(); }
 /* Aktivierungswort-Erkennung beenden; das Versprechen erfüllt sich, sobald das Mikrofon frei ist */
 function wakeStopGoogle() {
   const r = wakeRec; wakeRec = null;
@@ -344,7 +344,7 @@ function renderWake() {
   b.classList.toggle("on", !!S.wakeEnabled && !wakeFatal);
   const offline = S.wakeEngine === "picovoice" && pvConfigured();
   $("wakeLbl").textContent = !S.wakeEnabled ? "Aus" : wakeFatal ? "Blockiert" : (offline && pvState === "loading") ? "Lädt …" :
-    (!(offline && pvState !== "error") && radioBlocksWake()) ? "Pause (Radio)" : "„" + (S.wakeWord || "Kira") + "“" + (offline && pvState !== "error" ? " ⚡" : "");
+    (!(offline && pvState !== "error") && radioBlocksWake()) ? (typeof videoIsOpen === "function" && videoIsOpen() ? "Pause (Video)" : "Pause (Radio)") : "„" + (S.wakeWord || "Kira") + "“" + (offline && pvState !== "error" ? " ⚡" : "");
   b.classList.toggle("hearing", !!wakeRec || !!(pv && pv.subscribed));
   b.title = S.wakeEnabled ? (wakeFatal ? "Aktivierungswort: Mikrofon blockiert" : "Aktivierungswort aktiv – tippen zum Ausschalten") : "Aktivierungswort aus – tippen zum Einschalten";
 }

@@ -227,9 +227,9 @@ async function hubOnHub(o) {
     if (o.rid && hubDone.has(o.rid)) return;
     if (o.rid) { hubDone.add(o.rid); store.set("hubDone", [...hubDone].slice(-200)); }
     hubSend("c", { t: "ack", rid: o.rid, to: o.dev });
-    let text = "", err = null;
-    try { text = await hubAnswer(o); } catch (e) { err = e.message; }
-    await hubSend("c", { t: "answer", rid: o.rid, to: o.dev, text, err });
+    let res = { text: "", atts: [] }, err = null;
+    try { res = await hubAnswer(o); if (typeof res === "string") res = { text: res, atts: [] }; } catch (e) { err = e.message; }
+    await hubSend("c", { t: "answer", rid: o.rid, to: o.dev, text: res.text, att: res.atts, err });
     return;
   }
   if (o.t === "say") {                                     // Durchsage vom Handy in der Küche
@@ -255,6 +255,7 @@ async function hubAnswer(o) {
   messages.push({ role: "user", content: [{ type: "text", text: ctx }, { type: "text", text: String(o.text || "").slice(0, 4000) }] });
   const tally = { in: 0, out: 0, cr: 0, cw: 0, searches: 0 };
   let answer = "";
+  const atts = [];
   for (let step = 0; step < 6; step++) {
     let data;
     try { data = await streamClaude(model, p, messages, {}); }
@@ -276,13 +277,14 @@ async function hubAnswer(o) {
       hubRemoteMember = m.id;                          // nur während des synchronen Teils: Werkzeuge sehen die fragende Person
       try { pr = runTool(b.name, b.input || {}, true); } catch (e) { pr = Promise.resolve({ fehler: e.message }); } finally { hubRemoteMember = null; }
       try { out = await pr; } catch (e) { out = { fehler: e.message }; }
+      if (out && out._att) { atts.push(out._att); delete out._att; }
       results.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(out) });
     }
     messages.push({ role: "user", content: results });
   }
   recordUsage(m.id, tally, costOf(model, tally));
   renderUsage();
-  return answer || "Erledigt.";
+  return { text: answer || "Erledigt.", atts };
 }
 
 /* ---------------- Handy ---------------- */
@@ -357,7 +359,9 @@ async function hubHandleInput(text, image, opts) {
   hubHist.push({ q: text, a: answer }); hubHist = hubHist.slice(-4);
   add("assistant", answer); scrollDown();
   setStatus("Tippe auf das Mikrofon und sprich");
-  await speak(answer);
+  const atts = Array.isArray(result.att) ? result.att : [];
+  atts.forEach(a => { try { if (a.type === "svg") a.svg = svgSanitize(a.svg); if (a.type !== "svg" || a.svg) mediaRender(a); } catch (e) {} });
+  if (!atts.some(a => a.type === "video")) await speak(answer);
 }
 /* Durchsage: am Handy etwas sagen, das Tablet spricht es in der Küche aus */
 async function hubAnnounce() {

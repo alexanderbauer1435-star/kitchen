@@ -7,17 +7,57 @@
 function tickClock() { $("clock").textContent = new Date().toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" }); }
 setInterval(tickClock, 1000); tickClock();
 
-/* Bildschirm an lassen */
-let wakeLock = null;
+/* Bildschirm an lassen – solange KIRA offen ist (Screen Wake Lock).
+   Android nimmt die Sperre manchmal weg (Energiesparen, kurz im Hintergrund) → regelmäßig neu anfordern.
+   Klappt die Sperre gar nicht, hält ein winziges, stummes Video den Bildschirm wach. */
+let wakeLock = null, wakeLockErr = "", noSleepVid = null;
+function nightSleepNow() {
+  if (!S.nightSleep) return false;
+  const h = new Date().getHours(), a = Number(S.nightFrom), b = Number(S.nightTo);
+  return a > b ? (h >= a || h < b) : (h >= a && h < b);
+}
+function noSleep(on) {
+  if (on) {
+    if (!noSleepVid) {
+      noSleepVid = document.createElement("video");
+      Object.assign(noSleepVid, { muted: true, loop: true, playsInline: true, src: "img/awake.mp4" });
+      noSleepVid.setAttribute("muted", ""); noSleepVid.setAttribute("playsinline", "");
+      noSleepVid.className = "nosleep"; document.body.appendChild(noSleepVid);
+    }
+    if (noSleepVid.paused) noSleepVid.play().catch(() => {});
+  } else if (noSleepVid && !noSleepVid.paused) noSleepVid.pause();
+}
 async function applyWakeLock() {
+  const want = S.keepAwake && S.deviceRole !== "phone" && !nightSleepNow() && document.visibilityState === "visible";
   try {
-    if (S.keepAwake && "wakeLock" in navigator && document.visibilityState === "visible") {
-      if (!wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => { wakeLock = null; }); }
-    } else if (!S.keepAwake && wakeLock) { await wakeLock.release(); wakeLock = null; }
-  } catch (e) {}
+    if (want) {
+      if ("wakeLock" in navigator) {
+        if (!wakeLock) {
+          wakeLock = await navigator.wakeLock.request("screen");
+          wakeLockErr = "";
+          wakeLock.addEventListener("release", () => { wakeLock = null; setTimeout(applyWakeLock, 1500); });
+        }
+        noSleep(false);
+      } else { wakeLockErr = "nicht unterstützt"; noSleep(true); }
+    } else {
+      if (wakeLock) { const w = wakeLock; wakeLock = null; await w.release(); }
+      noSleep(false);
+    }
+  } catch (e) { wakeLock = null; wakeLockErr = e.name === "NotAllowedError" ? "vom Gerät abgelehnt" : (e.message || e.name); noSleep(want); }
+  renderAwake();
+}
+function renderAwake() {
+  const box = $("awakeStatus"); if (!box) return;
+  box.textContent = !S.keepAwake ? "" : S.deviceRole === "phone" ? "Am Handy aus (spart Akku)." :
+    nightSleepNow() ? "🌙 Nachtruhe – der Bildschirm darf ausgehen." :
+    wakeLock ? "🔆 Bildschirm bleibt an, solange KIRA offen ist." :
+    noSleepVid && !noSleepVid.paused ? "🔆 Bildschirm bleibt an (Ersatz-Methode" + (wakeLockErr ? ", Sperre " + wakeLockErr : "") + ")." :
+    "⚠️ Noch nicht aktiv – einmal auf den Bildschirm tippen." + (wakeLockErr ? " (" + wakeLockErr + ")" : "");
 }
 document.addEventListener("visibilitychange", applyWakeLock);
-document.addEventListener("pointerdown", applyWakeLock, { once: true });
+window.addEventListener("focus", applyWakeLock);
+document.addEventListener("pointerdown", () => { if (!wakeLock && S.keepAwake) applyWakeLock(); }, { passive: true });
+setInterval(applyWakeLock, 30000);
 
 /* Bedienung */
 $("micBtn").addEventListener("click", () => {
@@ -78,6 +118,9 @@ async function start() {
   ntfyRestart(); renderNotes(); hubStart();
   if (calReady()) calLoad(false);
   const shared = sharedRecipeFromUrl();
-  if (shared && claudeReady()) setTimeout(() => importRecipeLink(shared), 700);
+  if (shared && ytId(shared)) setTimeout(() => songShareDialog(shared), 700);        // aus der YouTube-App geteilt → Liederliste
+  else if (shared && claudeReady()) setTimeout(() => importRecipeLink(shared), 700);
+  applyWakeLock();
+  setTimeout(songTitles, 3000);
 }
 start();

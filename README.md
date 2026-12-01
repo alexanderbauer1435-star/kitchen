@@ -14,6 +14,9 @@ Reine Web-App ohne Server: läuft über GitHub Pages, Schlüssel bleiben nur im 
 | 📌 Pinnwand & Push | „Sag den Kindern …“ → Pinnwand am Tablet + Push am Handy (ntfy); Nachrichten vom Handy werden in der Küche angesagt |
 | 📱 Handys | KIRA per QR-Code auf die Handys bringen – gleiche Listen, Rezepte, Pinnwand, Gedächtnis; das Tablet ist die Zentrale, die Daten bleiben zu Hause |
 | 📢 Durchsage | Vom Handy aus etwas in der Küche laut sagen lassen („Essen ist fertig!“) |
+| 🖍️ Malen & Ausmalen | „Mal mir ein Ausmalbild von einem Einhorn“ – KIRA malt selbst; am Tablet antippen und ausmalen oder ausdrucken |
+| 🖼️ Bilder | „Zeig mir ein Bild von einem Pinguin“ – echte Fotos aus Wikipedia, groß am Bildschirm |
+| 🎵 Lieder | „Spiel das Lied vom Wunschknopf“ – Familien-Liederliste über den offiziellen YouTube-Player |
 | 🔗 Rezept-Import | Link (auch „Teilen → KIRA“ am Handy) oder Foto aus dem Kochbuch → vollständig ins Rezeptbuch |
 | ✨ Wochenplaner | KI plant die Woche nach Vorlieben, Vorrat und Budget und schreibt die Einkaufsliste |
 | 🌤️ Wetter | Wetterkarte direkt in der App (Open-Meteo, ohne Key) |
@@ -67,6 +70,18 @@ Reine Web-App ohne Server: läuft über GitHub Pages, Schlüssel bleiben nur im 
 - **Cloud-Stimme:** OpenAI-Key (Modell `gpt-4o-mini-tts`) oder ElevenLabs-Key + Voice-ID. Kosten fallen beim Anbieter an und sind nicht in der Verbrauchsanzeige enthalten.
   - ElevenLabs: Konto auf elevenlabs.io → Profil/Einstellungen → *API Keys* → Key erstellen (Berechtigung Text to Speech). Stimme unter *Voices* wählen → Voice-ID kopieren. Der Gratis-Plan enthält 10.000 Credits pro Monat (privat nutzbar, ca. 1 Credit je Zeichen), Starter ab etwa $5–6/Monat für 30.000.
 - **Kalender im Ruhemodus:** Google Kalender → Einstellungen → Kalender → „Kalender integrieren“ → Einbettungs-Link.
+
+## Bildschirm bleibt an
+
+⚙️ → **„🔆 Bildschirm am Tablet nie ausschalten“** (Standard: an). KIRA hält den Bildschirm wach, solange sie am Tablet offen ist, und fordert das automatisch neu an, wenn Android es zwischendurch wegnimmt. Klappt das auf einem Gerät nicht, springt eine Ersatz-Methode ein. Der Status steht direkt unter dem Schalter. Optional: **„🌙 Nachts darf der Bildschirm ausgehen“** (Zeiten wie bei „Nachts dunkler“).
+
+Ganz sicher zusätzlich: Android-Einstellungen → **Tablet-Info → Softwareinformationen** → 7× auf **Buildnummer** tippen → **Entwickleroptionen → „Aktiv lassen“**. Dann bleibt der Bildschirm an, solange das Tablet lädt.
+
+## Malen, Bilder & Lieder
+
+- **Malen:** „Mal mir einen Drachen“ (bunt) oder „Mach mir ein Ausmalbild von einer Burg“. Ausmalbilder öffnen sich im Ausmal-Modus: Farbe wählen, Fläche antippen, ↩️ rückgängig, 🖨️ drucken. Alle Bilder liegen unter **🖍️ Ausmalen** auf der Startseite (am Gerät gespeichert, die letzten 24). Bekannte Figuren aus Filmen und Serien (Elsa, Bibi Blocksberg, Paw Patrol …) gehören den Studios – dafür malt KIRA eine eigene Figur zum Thema. Unter ⚙️ → **Lieder & Bilder → Malen mit** lässt sich ein stärkeres Modell für schönere Bilder wählen (kostet mehr).
+- **Fotos:** „Zeig mir ein Bild von einem Tiger“ – Fotos aus Wikipedia (freie Lizenzen), groß und zum Durchblättern.
+- **Lieder:** „Spiel das Lied vom Wunschknopf“, „Spiel alle Lieder“, „Stopp“, „Weiter“. Gespielt wird über den offiziellen YouTube-Player (youtube-nocookie). Neue Lieder: in der YouTube-App bei einem Video **Teilen → KIRA** (KIRA muss installiert sein), oder ⚙️ → **Lieder & Bilder** → Link einfügen. Jedes Lied kann einen Rufnamen bekommen („Wunschknopf“). Kinder spielen nur Lieder aus der Liste (abschaltbar); Erwachsene können auch andere Lieder verlangen, KIRA sucht dann einen YouTube-Link. Manche Videos erlauben das Abspielen nur direkt bei YouTube – dann zeigt KIRA einen Knopf „In YouTube öffnen“. Während KIRA zuhört oder spricht, pausiert das Video kurz.
 
 ## Gedächtnis, Stundenplan, Briefe
 

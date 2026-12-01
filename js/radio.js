@@ -31,6 +31,7 @@ function radioApplyVolume() {
   radioEl.volume = duckReasons.has("listen") ? v * 0.05 : duckReasons.size ? v * 0.2 : v;
 }
 function radioDuck(reason, on) {
+  if (typeof videoDuck === "function") videoDuck(reason, on);
   on ? duckReasons.add(reason) : duckReasons.delete(reason); radioApplyVolume();
   if (!on && radioWanted && radioEl.paused) radioResumeSoon(400);   // Android hat das Radio fürs Zuhören/Sprechen angehalten
 }

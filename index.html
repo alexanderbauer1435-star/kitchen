@@ -304,7 +304,10 @@
       <div class="toggle"><span>Websuche erlauben (aktuelle Infos, Nachrichten, Öffnungszeiten)</span><input type="checkbox" id="sWeb"></div>
       <div class="note">Die Websuche muss einmalig in der Claude Console unter Settings → Privacy aktiviert werden und kostet laut Anthropic $10 je 1.000 Suchen.</div>
       <div class="toggle"><span>Gesprächsmodus: nach der Antwort automatisch weiter zuhören</span><input type="checkbox" id="sConvo"></div>
-      <div class="toggle"><span>Bildschirm eingeschaltet lassen</span><input type="checkbox" id="sKeepAwake"></div>
+      <div class="toggle"><span>🔆 Bildschirm am Tablet nie ausschalten, solange KIRA offen ist</span><input type="checkbox" id="sKeepAwake"></div>
+      <div id="awakeStatus" class="note"></div>
+      <div class="toggle"><span>🌙 Nachts darf der Bildschirm ausgehen (Nachtzeit wie bei „Nachts dunkler“)</span><input type="checkbox" id="sNightSleep"></div>
+      <div class="note">Ganz sicher geht es zusätzlich so: Android-Einstellungen → <b>Tablet-Info → Softwareinformationen</b> → 7× auf <b>Buildnummer</b> tippen → zurück → <b>Entwickleroptionen → „Aktiv lassen“</b> einschalten. Dann bleibt der Bildschirm an, solange das Tablet lädt.</div>
       <div class="field"><label for="sPin">Eltern-PIN (optional, 4–8 Ziffern) – schützt Einstellungen und das Verlassen des Kinder-Profils</label>
         <input type="password" id="sPin" inputmode="numeric" maxlength="8" autocomplete="off"></div>
     </details>
@@ -431,6 +434,15 @@
     </details>
 
     <details>
+      <summary>🎵 Lieder &amp; 🎨 Bilder</summary>
+      <div class="note">Die Kinder können sagen „Spiel das Lied vom Wunschknopf“, „Zeig mir ein Bild von einem Pinguin“ oder „Mal mir ein Ausmalbild von einem Einhorn“. Lieder kommen über den offiziellen YouTube-Player. Neue Lieder: in der YouTube-App bei einem Video auf <b>Teilen → KIRA</b> tippen (am Handy installiert) – oder den Link hier einfügen.</div>
+      <div id="songList" class="song-list"></div>
+      <div class="row"><input id="songUrl" placeholder="YouTube-Link" inputmode="url"><input id="songName" placeholder="Name (z. B. Wunschknopf)"><button class="btn" id="songAddBtn">➕</button></div>
+      <div class="toggle"><span>Kinder dürfen nur Lieder aus dieser Liste abspielen</span><input type="checkbox" id="sKidsSongs"></div>
+      <div class="field"><label for="sDrawModel">Malen mit</label><select id="sDrawModel"></select></div>
+      <div class="note">KIRA malt nur eigene Figuren. Bekannte Figuren aus Filmen und Serien (Elsa, Bibi Blocksberg …) gehören den Studios – dafür malt KIRA eine eigene Figur zum Thema. Fotos kommen aus Wikipedia.</div>
+    </details>
+    <details>
       <summary>🧠 Gedächtnis</summary>
       <div class="note">Was KIRA sich merken soll („Kira, merk dir …“). Wird mit den Handys abgeglichen. 🔒 Private Einträge sehen Kinder nicht – trotzdem keine Passwörter oder PINs speichern.</div>
       <div id="memoryList"></div>
@@ -533,7 +545,7 @@
     </details>
 
     <div class="row"><button class="btn primary big" id="saveBtn">Speichern</button></div>
-    <div class="note center">KIRA · Kin Intelligence for Routines &amp; Assistance · v9</div>
+    <div class="note center">KIRA · Kin Intelligence for Routines &amp; Assistance · v10</div>
   </div>
 </div>
 
@@ -557,6 +569,7 @@
 <script src="js/family.js"></script>
 <script src="js/memory.js"></script>
 <script src="js/school.js"></script>
+<script src="js/media.js"></script>
 <script src="js/claude.js"></script>
 <script src="js/hub.js"></script>
 <script src="js/briefing.js"></script>

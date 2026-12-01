@@ -60,7 +60,9 @@ const DEFAULTS = {
   // Schule
   packReminder: true, packTime: "19:00",
   // Tablet-Zentrale
-  hubEnabled: false, hubClient: false, hubKey: "", hubTopic: "", pushPrivate: true
+  hubEnabled: false, hubClient: false, hubKey: "", hubTopic: "", pushPrivate: true,
+  // Bilder & Lieder, Bildschirm
+  kidsSongListOnly: true, drawModel: "", nightSleep: false
 };
 
 const store = {

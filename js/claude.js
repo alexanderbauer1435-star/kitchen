@@ -85,6 +85,18 @@ const T_RADIO = { name: "radio",
   input_schema: { type: "object", properties: {
     action: { type: "string", enum: ["play", "stop", "pause", "volume", "list"] },
     station: { type: "string" }, volume: { type: "number" } }, required: ["action"] } };
+const T_PICTURE = { name: "show_picture",
+  description: "Zeigt echte Fotos zu einem Begriff groß am Bildschirm (Tiere, Pflanzen, Orte, Fahrzeuge, Planeten, Bauwerke …) – aus Wikipedia. query = möglichst genauer Begriff auf Deutsch, wie ein Wikipedia-Artikel heißt (z. B. 'Kaiserpinguin', 'Eiffelturm', 'Feuerwehrauto'). Für gemalte Bilder und Ausmalbilder draw verwenden.",
+  input_schema: { type: "object", properties: { query: { type: "string" }, title: { type: "string" } }, required: ["query"] } };
+const T_DRAW = { name: "draw",
+  description: "Malt selbst ein Bild und zeigt es groß an. coloring=true: Ausmalbild (schwarze Umrisse; das Kind kann es am Tablet antippen und ausmalen oder ausdrucken), coloring=false: buntes Bild. subject = genaue Beschreibung auf Deutsch, was zu sehen sein soll. Geschützte Figuren aus Filmen, Serien, Büchern oder Spielen (z. B. Elsa, Bibi Blocksberg, Paw Patrol, Peppa Wutz, Pokémon, Super Mario) malst du nicht und auch nichts, das ihnen ähnlich sieht: beschreib stattdessen eine ganz eigene, neue Figur zum allgemeinen Thema (z. B. 'eine kleine Schneefee mit Lockenkopf und Sternenmantel vor einem Eisschloss', 'eine junge Hexe mit Zopf und Katze auf dem Besen') und sag dem Kind kurz und lieb, dass du dir eine eigene ausgedacht hast, weil die echte Figur jemand anderem gehört.",
+  input_schema: { type: "object", properties: { subject: { type: "string" }, coloring: { type: "boolean" }, title: { type: "string", description: "kurzer Titel, z. B. 'Schneefee'" } }, required: ["subject", "coloring"] } };
+function videoTool() {
+  const names = songs.map(songName).slice(0, 40).join(" · ");
+  return { name: "video",
+    description: "Lieder und Videos von YouTube groß am Bildschirm abspielen. play: query = Titel oder Stichwort aus der Liederliste, 'alle' für alle Lieder, 'zufällig' gemischt; url = YouTube-Link (für Erwachsene: ist ein Lied nicht in der Liste, such per Websuche einen YouTube-Link und spiel ihn mit url). list = Liederliste; add (url, title) = in die Liste aufnehmen; remove (query); next = nächstes; stop. Liedtexte nie selbst vortragen. Liederliste: " + (names || "(leer)"),
+    input_schema: { type: "object", properties: { action: { type: "string", enum: ["play", "list", "add", "remove", "next", "stop"] }, query: { type: "string" }, url: { type: "string" }, title: { type: "string" } }, required: ["action"] } };
+}
 const T_PANTRY = { name: "pantry",
   description: "Vorrat der Familie (Kühlschrank, Tiefkühler, Vorratsschrank) mit Ablaufdaten. add: items [{name, quantity, location: kuehlschrank|tiefkuehler|vorrat, expires: YYYY-MM-DD}]; use/remove: items [{name}] (use = verbraucht; Grundvorrat landet dann automatisch auf der Einkaufsliste); list; expiring (days, Standard 3) = was bald abläuft.",
   input_schema: { type: "object", properties: {
@@ -94,7 +106,7 @@ const T_PANTRY = { name: "pantry",
 
 let webSearchDisabled = false, webFetchDisabled = false, webFetchBeta = "web-fetch-2025-09-10", turnHasUrl = false;
 function buildTools(p) {
-  const t = [T_WEATHER, T_TIMER, T_REMINDER, T_WEBSITE, T_SHOP, T_RECIPE, T_BOOK, T_PLAN, T_PANTRY, T_RADIO, T_MESSAGE, T_NOTES, T_MEMORY, T_TIMETABLE, T_LETTER];
+  const t = [T_WEATHER, T_TIMER, T_REMINDER, T_WEBSITE, T_SHOP, T_RECIPE, T_BOOK, T_PLAN, T_PANTRY, T_RADIO, T_MESSAGE, T_NOTES, T_MEMORY, T_TIMETABLE, T_LETTER, T_PICTURE, T_DRAW, videoTool()];
   if (calReady()) t.push(T_CAL);
   if (members().length) t.push(T_SPEAKER);
   if (p.ha && haReady()) t.push(T_HA_FIND, T_HA_CTRL);
@@ -132,6 +144,9 @@ async function runTool(name, input, remote) {
     case "memory": return toolMemory(input);
     case "timetable": return toolTimetable(input);
     case "letter": return toolLetter(input);
+    case "show_picture": return toolPicture(input, remote);
+    case "draw": return toolDraw(input, remote);
+    case "video": return toolVideo(input, remote);
   }
   return { fehler: "Unbekanntes Werkzeug" };
 }
@@ -139,7 +154,8 @@ const TOOL_STATUS = { get_weather: "Hole das Wetter …", timer: "Stelle den Tim
   shopping_list: "Aktualisiere die Einkaufsliste …", show_recipe: "Öffne den Koch-Modus …", recipe_book: "Schaue ins Rezeptbuch …", meal_plan: "Aktualisiere den Wochenplan …",
   smarthome_find: "Suche Geräte …", smarthome_control: "Schalte …", radio: "Stelle das Radio ein …", pantry: "Schaue in den Vorrat …",
   calendar: "Schaue in den Familienkalender …", family_message: "Hänge die Nachricht an die Pinnwand …", pinboard: "Schaue auf die Pinnwand …", set_speaker: "Merke mir, wer spricht …",
-  memory: "Schaue ins Familiengedächtnis …", timetable: "Schaue in den Stundenplan …", letter: "Lege den Brief ab und trage Fristen ein …" };
+  memory: "Schaue ins Familiengedächtnis …", timetable: "Schaue in den Stundenplan …", letter: "Lege den Brief ab und trage Fristen ein …",
+  show_picture: "Suche Bilder …", draw: "🎨 Ich male …", video: "Starte das Lied …" };
 
 /* System-Prompt: bleibt innerhalb eines Tages gleich → wird zwischengespeichert (Prompt Caching).
    Uhrzeit, Koch-Schritt usw. kommen pro Frage als Kontext in die Nachricht. */
@@ -147,6 +163,7 @@ function systemPrompt(p) {
   const date = new Date().toLocaleDateString("de-AT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const en = S.lang.startsWith("en");
   let s = `Du bist KIRA (Kin Intelligence for Routines & Assistance), die Familien-Assistentin einer Familie – per Sprache auf dem Tablet in der Küche und auf den Handys. Du hilfst bei allem, was den Familienalltag leichter macht: Termine und Erinnerungen, Nachrichten an die Familie, Einkauf, Kochen und Essensplanung, Hausaufgaben und Fragen der Kinder, Haushalt, Smart Home und Alltagsfragen. Standardort: ${S.location}. Heute ist ${date} (ISO ${todayIso()}). Aktives Profil: ${p.name}.
+Du kannst echte Fotos zeigen (show_picture), selbst Bilder und Ausmalbilder malen (draw) und Lieder aus der Liederliste abspielen (video).
 Deine Antworten werden laut vorgelesen, während du schreibst. Antworte ${en ? "auf Englisch" : "auf Deutsch"}, kurz (meist 1–3 Sätze) und natürlich gesprochen – ohne Markdown, Aufzählungszeichen, Tabellen oder Emojis. Schreib Zahlen so, dass sie gut vorlesbar sind.
 Jede Nutzernachricht beginnt mit einem <kontext>-Block (aktuelle Uhrzeit, Koch-Modus usw.). Nutze ihn, erwähne ihn aber nicht.
 Werkzeuge:
@@ -207,14 +224,16 @@ function withCachePoint(msgs) {
 }
 
 /* ---------------- Streaming-Aufruf ---------------- */
-async function streamClaude(model, p, messages, h) {
+async function streamClaude(model, p, messages, h, o) {
+  o = o || {};
   const body = {
-    model, max_tokens: 2048, stream: true,
-    system: [{ type: "text", text: systemPrompt(p), cache_control: { type: "ephemeral" } }],
-    tools: buildTools(p),
+    model, max_tokens: o.maxTokens || 2048, stream: true,
+    system: [{ type: "text", text: o.system || systemPrompt(p), cache_control: { type: "ephemeral" } }],
+    tools: o.noTools ? [] : buildTools(p),
     messages: withCachePoint(messages)
   };
-  const usesFetch = body.tools.some(t => t.type && t.type.startsWith("web_fetch"));
+  if (!body.tools.length) delete body.tools;
+  const usesFetch = (body.tools || []).some(t => t.type && t.type.startsWith("web_fetch"));
   const r = await fetch(apiBase() + "/messages", { method: "POST", headers: apiHeaders(usesFetch ? webFetchBeta : null), body: JSON.stringify(body) });
   if (!r.ok) throw await apiError(r);
   const reader = r.body.getReader(), dec = new TextDecoder();
@@ -275,7 +294,9 @@ async function routeInput(text) {
   activity(); dashClose();
   if (recipe && text.trim().split(/\s+/).length <= 6 && recipeCommand(text)) { newGroup(); add("user", text); return; }
   const n = norm(text);
-  if (/^(stopp?|stop|ruhe|sei still|halt|danke das wars|danke das ist alles)$/.test(n)) {
+  if (videoIsOpen() && /^(weiter|nachstes|nachstes lied|nachstes video|naechstes|skip)$/.test(n)) { videoNext(); return; }
+  if (/^(stopp?|stop|ruhe|sei still|halt|aus|mach aus|danke das wars|danke das ist alles)$/.test(n)) {
+    if (mediaKind === "video") { mediaClose(); setStatus("Okay."); return; }
     const wasSpeaking = speaking; stopSpeaking(); stopAlarm();
     if (!wasSpeaking && radioIsOn()) radioStop();
     setStatus("Okay."); return;
@@ -283,6 +304,7 @@ async function routeInput(text) {
   // „Ich bin Lena“ / „Hier ist Papa, …“ – merkt sich den Sprecher
   if (members().length) { const intro = vidHandleIntro(text); if (intro) { if (intro.handled) return; text = intro.rest; } }
   if (!busy) {
+    try { if (songLocal(text)) return; } catch (e) { console.warn(e); }
     try { if (await tryLocalCommand(text)) return; } catch (e) { console.warn(e); }
   }
   handleInput(text);
@@ -406,7 +428,7 @@ async function handleInput(text, image, opts) {
   if (recipe && recipe.speakFirst) { recipe.speakFirst = false; await sayStep(); }
   setStatus(idleStatus());
   activity();
-  if ((S.convo || kidMode === "quiz") && spokenAny && !listening && !recipeIsOpen()) setTimeout(startListening, 350);
+  if ((S.convo || kidMode === "quiz") && spokenAny && !listening && !recipeIsOpen() && !mediaKind) setTimeout(startListening, 350);
 }
 
 /* Nach der Runde: Fotos und Suchergebnisse aus dem Verlauf entfernen (spart Tokens) */

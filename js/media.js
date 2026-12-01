@@ -1,0 +1,480 @@
+"use strict";
+/* ============================================================
+   KIRA – Bilder zeigen, Malen & Ausmalen, Lieder (YouTube)
+   - show_picture: echte Fotos aus Wikipedia (freie Lizenzen)
+   - draw: KIRA malt selbst (SVG) – bunte Bilder oder Ausmalbilder zum
+     Antippen-und-Ausmalen am Tablet bzw. zum Ausdrucken. Nur eigene,
+     neu erfundene Figuren (keine geschützten Film-/Serienfiguren).
+   - video: Lieder aus der Familien-Liederliste über den offiziellen
+     YouTube-Player (youtube-nocookie) abspielen
+   ============================================================ */
+
+/* ---------------- Vollbild-Ansicht ---------------- */
+let mediaEl = null, mediaKind = "";
+function mediaOpen(kind, title) {
+  mediaClose();
+  mediaKind = kind;
+  mediaEl = el("div", "media-view mv-" + kind);
+  const bar = el("div", "mv-bar"), tools = el("div", "mv-tools");
+  const close = el("button", "mv-close", "✕"); close.title = "Schließen"; close.addEventListener("click", mediaClose);
+  const h = el("h2", null, title || "");
+  bar.append(h, tools, close);
+  const body = el("div", "mv-body");
+  mediaEl.append(bar, body);
+  document.body.appendChild(mediaEl);
+  activity();
+  return { root: mediaEl, bar, tools, body, title: h };
+}
+function mediaClose() {
+  if (!mediaEl) return;
+  if (mediaKind === "video") videoTeardown();
+  if (mediaKind === "color" && colorState) colorSave();
+  mediaEl.remove(); mediaEl = null; mediaKind = "";
+  document.body.classList.remove("print-media");
+  activity();
+}
+function mediaBtn(label, fn, cls) { const b = el("button", "mv-btn " + (cls || ""), label); b.addEventListener("click", fn); return b; }
+
+/* ---------------- Fotos aus Wikipedia ---------------- */
+async function wikiPictures(q) {
+  const out = [], langs = [S.lang && S.lang.startsWith("en") ? "en" : "de", "en"];
+  for (const lang of [...new Set(langs)]) {
+    const u = "https://" + lang + ".wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&generator=search&gsrlimit=8&gsrnamespace=0" +
+      "&gsrsearch=" + encodeURIComponent(q) + "&prop=pageimages&piprop=thumbnail&pithumbsize=1000&pilicense=free";
+    let j; try { const r = await fetch(u); if (!r.ok) continue; j = await r.json(); } catch (e) { continue; }
+    const pages = Object.values((j.query && j.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
+    for (const p of pages) {
+      if (!p.thumbnail || out.some(x => x.src === p.thumbnail.source)) continue;
+      out.push({ src: p.thumbnail.source, title: p.title, page: "https://" + lang + ".wikipedia.org/wiki/" + encodeURIComponent(p.title.replace(/ /g, "_")) });
+    }
+    if (out.length >= 3) break;
+  }
+  return out.slice(0, 6);
+}
+async function toolPicture(input, remote) {
+  const q = String(input.query || "").trim();
+  if (!q) return { fehler: "Kein Suchbegriff" };
+  const pics = await wikiPictures(q);
+  if (!pics.length) return { gefunden: 0, hinweis: "Kein Foto gefunden. Versuch einen genaueren Begriff – oder mal selbst ein Bild mit draw." };
+  const att = { type: "pics", title: input.title || q, items: pics };
+  if (!remote) mediaRender(att);
+  return Object.assign({ gezeigt: pics.map(p => p.title), hinweis: "Die Bilder sind am Bildschirm zu sehen. Sag kurz etwas dazu." }, remote ? { _att: att } : {});
+}
+function picViewer(items, i) {
+  const v = mediaOpen("pics", "");
+  const img = el("img", "mv-img"), cap = el("a", "mv-cap");
+  cap.target = "_blank"; cap.rel = "noopener";
+  const show = k => { i = (k + items.length) % items.length; const it = items[i]; img.src = it.src; img.alt = it.title; v.title.textContent = it.title; cap.textContent = "Bild: Wikipedia – " + it.title + (items.length > 1 ? " · " + (i + 1) + "/" + items.length : ""); cap.href = it.page; };
+  v.body.append(img, cap);
+  if (items.length > 1) {
+    v.tools.append(mediaBtn("◀", () => show(i - 1)), mediaBtn("▶", () => show(i + 1)));
+    img.addEventListener("click", e => show(e.offsetX < img.clientWidth / 2 ? i - 1 : i + 1));
+  }
+  show(i || 0);
+}
+
+/* ---------------- Malen (SVG) ---------------- */
+let drawings = store.get("drawings", []);
+function drawingsSave() { drawings = drawings.slice(0, 24); try { store.set("drawings", drawings); } catch (e) { drawings = drawings.slice(0, 12); store.set("drawings", drawings); } }
+function drawSystem(coloring) {
+  return `Du bist Kinderbuch-Illustratorin und zeichnest mit SVG. Antworte NUR mit einem einzigen <svg …>…</svg> – ohne Erklärung, ohne Markdown, ohne Code-Block.
+Regeln:
+- <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">, keine width/height.
+- Nur path, circle, ellipse, rect, polygon, polyline, line, g (bei bunten Bildern auch linearGradient/radialGradient in defs). Kein Text, keine Bilder, keine Skripte, keine Filter, keine externen Verweise.
+- Kindgerecht, freundlich, klar erkennbar, mit Szene im Hintergrund. Figuren mit lieben Gesichtern.
+- Nur eigene, neu erfundene Figuren und Motive. Geschützte Figuren aus Filmen, Serien, Büchern, Spielen oder Marken zeichnest du nie – auch keine Abwandlung mit ihren typischen Merkmalen (Frisur, Kleidung, Farben, Begleiter, Logos). Ist so eine Figur genannt, zeichne stattdessen eine ganz eigene Figur zum allgemeinen Thema.
+` + (coloring
+    ? `- AUSMALBILD: Jede Fläche fill="#ffffff", alle Umrisse stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round". Viele (25–60) große, geschlossene Flächen, jede als eigenes Element, damit ein Kind sie antippen und ausmalen kann. Keine Schraffuren, keine winzigen Flächen. Reine Detail-Linien mit fill="none".`
+    : `- BUNTES BILD: fröhliche, kräftige Farben, weiche Formen, dunkle Konturen (stroke-width 3).`);
+}
+const SVG_TAGS = new Set(["svg", "g", "path", "circle", "ellipse", "rect", "polygon", "polyline", "line", "defs", "lineargradient", "radialgradient", "stop", "title", "desc", "clippath", "use"]);
+/* KI-erzeugtes SVG entschärfen: nur Zeichen-Elemente, keine Skripte/Handler/externen Verweise */
+function svgSanitize(src) {
+  let s = String(src || "");
+  const m = s.match(/<svg[\s\S]*?(<\/svg>|$)/i); if (!m) return null;
+  s = m[0];
+  if (!/<\/svg>\s*$/i.test(s)) {                       // abgeschnitten → sauber schließen
+    s = s.slice(0, s.lastIndexOf(">") + 1);
+    const open = (s.match(/<g[\s>]/gi) || []).length - (s.match(/<\/g>/gi) || []).length;
+    s += "</g>".repeat(Math.max(0, open)) + "</svg>";
+  }
+  if (!/xmlns=/.test(s.slice(0, 200))) s = s.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  const doc = new DOMParser().parseFromString(s, "image/svg+xml");
+  const root = doc.documentElement;
+  if (!root || root.nodeName.toLowerCase() !== "svg" || doc.getElementsByTagName("parsererror").length) return null;
+  const clean = n => {
+    for (const a of [...n.attributes]) {
+      const nm = a.name.toLowerCase(), v = a.value;
+      if (nm.startsWith("on") || /javascript:|data:/i.test(v) || (/href$/.test(nm) && !v.startsWith("#")) || /url\(\s*['"]?(?!#)/i.test(v)) n.removeAttribute(a.name);
+    }
+    for (const c of [...n.children]) { if (!SVG_TAGS.has(c.nodeName.toLowerCase())) c.remove(); else clean(c); }
+  };
+  clean(root);
+  root.removeAttribute("width"); root.removeAttribute("height");
+  if (!root.getAttribute("viewBox")) root.setAttribute("viewBox", "0 0 800 600");
+  if (root.querySelectorAll("path,circle,ellipse,rect,polygon,polyline,line").length < 3) return null;
+  return new XMLSerializer().serializeToString(root);
+}
+function svgNode(svg) {
+  const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+  return document.importNode(doc.documentElement, true);
+}
+function svgDataUrl(svg) { return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); }
+
+async function toolDraw(input, remote) {
+  const p = profile(), bd = budgetDecision();          // vor dem ersten await: richtige Person (auch bei Fragen vom Handy)
+  const subject = String(input.subject || input.title || "").trim();
+  if (!subject) return { fehler: "Was soll ich malen?" };
+  if (bd.blocked) return { fehler: bd.note };
+  const coloring = input.coloring !== false && (input.coloring === true || /ausmal|malvorlage|zum ausmalen/i.test(subject));
+  const model = S.drawModel && allModels()[S.drawModel] && bd.model === p.model ? S.drawModel : bd.model;
+  const title = String(input.title || subject).slice(0, 60);
+  let prog = null;
+  if (!remote) {
+    prog = el("div", "card draw-card drawing");
+    const bar = el("div", "draw-prog"); bar.append(el("i"));
+    prog.append(el("h3", null, "🎨 Ich male " + (coloring ? "ein Ausmalbild" : "ein Bild") + " …"), bar);
+    addEl(prog);
+  }
+  let chars = 0;
+  const h = { onText: d => { chars += d.length; if (prog) prog.querySelector(".draw-prog i").style.width = Math.min(96, Math.round(chars / 90)) + "%"; } };
+  let data;
+  try {
+    data = await streamClaude(model, p, [{ role: "user", content: [{ type: "text", text: "Zeichne: " + subject }] }], h,
+      { system: drawSystem(coloring), noTools: true, maxTokens: 9000 });
+  } catch (e) { if (prog) prog.remove(); return { fehler: "Malen hat nicht geklappt: " + e.message }; }
+  const us = data.usage || {}, tally = { in: us.input_tokens || 0, out: us.output_tokens || 0, cr: us.cache_read_input_tokens || 0, cw: us.cache_creation_input_tokens || 0, searches: 0 };
+  recordUsage(p.id, tally, costOf(model, tally)); renderUsage();
+  const svg = svgSanitize(data.content.filter(b => b.type === "text").map(b => b.text).join(""));
+  if (prog) prog.remove();
+  if (!svg) return { fehler: "Das Bild ist mir nicht gelungen – bitte nochmal versuchen." };
+  const att = { type: "svg", title, svg, coloring, by: p.id };
+  if (!remote) mediaRender(att);
+  return Object.assign({ gemalt: true, ausmalbild: coloring, hinweis: "Das Bild ist am Bildschirm zu sehen" + (coloring ? " – das Kind kann es antippen und ausmalen oder ausdrucken" : "") + ". Sag nur kurz etwas dazu." }, remote ? { _att: att } : {});
+}
+function drawingKeep(att) {
+  const d = { id: shopId(), title: att.title, svg: att.svg, orig: att.svg, coloring: !!att.coloring, by: att.by || "", ts: Date.now() };
+  drawings.unshift(d); drawingsSave();
+  return d;
+}
+function drawingOpen(d) { d.coloring ? colorOpen(d) : svgViewer(d); }
+function svgViewer(d) {
+  const v = mediaOpen("svg", "🎨 " + d.title);
+  const box = el("div", "mv-svg"); box.appendChild(svgNode(d.svg));
+  v.body.appendChild(box);
+  v.tools.append(mediaBtn("🖨️ Drucken", mediaPrint), mediaBtn("🖼️ Alle Bilder", galleryOpen));
+}
+
+/* ---------------- Ausmalen am Tablet ---------------- */
+const COLORS = ["#e53935", "#fb8c00", "#fdd835", "#7cb342", "#2e7d32", "#29b6f6", "#1e40af", "#8e24aa", "#f48fb1", "#8d6e63", "#bdbdbd", "#212121", "#ffffff"];
+let colorState = null;
+function colorOpen(d) {
+  const v = mediaOpen("color", "🖍️ " + d.title);
+  const box = el("div", "mv-svg color-box"), svg = svgNode(d.svg);
+  box.appendChild(svg);
+  colorState = { d, svg, color: COLORS[0], undo: [] };
+  svg.addEventListener("click", e => {
+    const t = e.target;
+    if (!t || t === svg || !(t instanceof SVGElement) || /^(line|polyline|g|svg)$/i.test(t.nodeName)) return;
+    if ((t.getAttribute("fill") || "").toLowerCase() === "none") return;
+    colorState.undo.push([t, t.getAttribute("fill")]);
+    t.setAttribute("fill", colorState.color); t.style.fill = "";
+    activity();
+  });
+  const pal = el("div", "palette");
+  COLORS.forEach(c => {
+    const b = el("button", "swatch" + (c === colorState.color ? " on" : "")); b.style.background = c; b.title = c === "#ffffff" ? "Radiergummi" : c;
+    if (c === "#ffffff") b.textContent = "🧽";
+    b.addEventListener("click", () => { colorState.color = c; pal.querySelectorAll(".swatch").forEach(x => x.classList.toggle("on", x === b)); });
+    pal.appendChild(b);
+  });
+  v.body.append(box, pal);
+  v.tools.append(
+    mediaBtn("↩️", () => { const u = colorState.undo.pop(); if (u) { if (u[1] == null) u[0].removeAttribute("fill"); else u[0].setAttribute("fill", u[1]); } }),
+    mediaBtn("🧹 Neu", async () => { if (!(await confirmDialog("Alles wieder weiß machen?", "", "Ja, neu anfangen"))) return; colorState = null; d.svg = d.orig || d.svg; drawingsSave(); colorOpen(d); }),
+    mediaBtn("🖨️", mediaPrint),
+    mediaBtn("✅ Fertig", mediaClose, "primary"));
+}
+function colorSave() {
+  const st = colorState; colorState = null;
+  if (!st) return;
+  st.d.svg = new XMLSerializer().serializeToString(st.svg);
+  drawingsSave();
+  renderDrawCards(st.d);
+}
+function mediaPrint() {
+  document.body.classList.add("print-media");
+  const done = () => { document.body.classList.remove("print-media"); window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  setTimeout(() => window.print(), 50);
+}
+function galleryOpen() {
+  const v = mediaOpen("gallery", "🎨 Meine Bilder");
+  v.tools.append(mediaBtn("🎤 Neues Bild", () => { mediaClose(); unlockAudio(); speak("Was soll ich dir malen?").then(() => startListening()); }, "primary"));
+  const grid = el("div", "gallery");
+  if (!drawings.length) grid.append(el("p", "note", "Noch keine Bilder. Sag zum Beispiel: „Mal mir ein Ausmalbild von einem Drachen.“"));
+  drawings.forEach(d => {
+    const c = el("button", "g-item"), img = el("img"); img.src = svgDataUrl(d.svg); img.alt = d.title;
+    const del = el("span", "g-del", "🗑");
+    del.addEventListener("click", async e => { e.stopPropagation(); if (!(await confirmDialog("Bild löschen?", d.title, "Löschen"))) return; drawings = drawings.filter(x => x !== d); drawingsSave(); galleryOpen(); });
+    c.append(img, el("span", "g-title", (d.coloring ? "🖍️ " : "🎨 ") + d.title), del);
+    c.addEventListener("click", () => drawingOpen(d));
+    grid.appendChild(c);
+  });
+  v.body.appendChild(grid);
+}
+function renderDrawCards(d) {
+  document.querySelectorAll('.draw-card[data-id="' + d.id + '"] img').forEach(img => { img.src = svgDataUrl(d.svg); });
+}
+
+/* ---------------- Ergebnis im Chat anzeigen ---------------- */
+function mediaRender(att) {
+  if (!att) return;
+  if (att.type === "pics") {
+    const card = el("div", "card pic-card"), grid = el("div", "pic-grid");
+    att.items.slice(0, 4).forEach((it, i) => { const im = el("img"); im.src = it.src; im.alt = it.title; im.loading = "lazy"; im.addEventListener("click", () => picViewer(att.items, i)); grid.appendChild(im); });
+    card.append(el("h3", null, "🖼️ " + att.title), grid, el("div", "host", "Bilder: Wikipedia"));
+    addEl(card); picViewer(att.items, 0);
+    return;
+  }
+  if (att.type === "svg") {
+    const d = drawingKeep(att);
+    const card = el("div", "card draw-card"); card.dataset.id = d.id;
+    const img = el("img"); img.src = svgDataUrl(d.svg); img.alt = d.title; img.addEventListener("click", () => drawingOpen(d));
+    const row = el("div", "row");
+    row.append(mediaBtn(d.coloring ? "🖍️ Ausmalen" : "🔍 Groß", () => drawingOpen(d), "primary"), mediaBtn("🖼️ Alle Bilder", galleryOpen));
+    card.append(el("h3", null, (d.coloring ? "🖍️ " : "🎨 ") + d.title), img, row);
+    addEl(card); drawingOpen(d);
+    return;
+  }
+  if (att.type === "video") { videoPlay(att.items); return; }
+}
+
+/* ---------------- Lieder & Videos (YouTube) ---------------- */
+const SONG_SEED = [["uQ7LjdPp8s0", "Wunschknopf"], ["cZGE8eaOGEY", ""], ["6bE_MM8awYo", ""], ["L0MK7qz13bU", ""], ["yebNIHKAC4A", ""]];
+let songs = store.get("songs", null);
+if (!Array.isArray(songs)) { songs = SONG_SEED.map(([vid, alias], i) => ({ id: "s" + vid, vid, title: "", alias, ts: Date.now() + i })); store.set("songs", songs); }
+function songsSave() { store.set("songs", songs); markDirty("songs"); renderSongs(); }
+SYNC_COLS.songs = { get: () => songs, set: v => { songs = v; store.set("songs", songs); renderSongs(); } };
+function ytId(s) { const m = String(s || "").match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/); return m ? m[1] : null; }
+function songName(s) { return s.title || s.alias || "Lied"; }
+function songAdd(vid, title) {
+  let s = songs.find(x => x.vid === vid);
+  if (s) { if (title && !s.alias) { s.alias = title; songsSave(); } return s; }
+  s = { id: "s" + vid, vid, title: "", alias: title || "", ts: Date.now() };
+  songs.push(s); songsSave(); songTitles();
+  return s;
+}
+const SONG_STOP = /\b(das|die|der|den|dem|des|vom|von|ein|eine|einen|lied|lieder|liedchen|song|songs|video|musikvideo|official|offizielles|kinderlied|kinderlieder|bitte|mir|uns|spiel|spiele|spielen|abspielen|zeig|zeige|nochmal|noch|mal|mach|an|hor|horen|kira|wir|ich|will|mochte|kannst|du|vor|singen|sing)\b/g;
+function songNorm(s) { return norm(s || "").replace(SONG_STOP, " ").replace(/\s+/g, " ").trim(); }
+function songFind(q) {
+  const qt = songNorm(q).split(" ").filter(w => w.length >= 3);
+  if (!qt.length) return null;
+  let best = null, bs = 0;
+  for (const s of songs) {
+    const hay = " " + songNorm(s.title + " " + (s.alias || "")) + " ";
+    let sc = 0;
+    for (const w of qt) { if (hay.includes(w)) sc += w.length; else if (w.length >= 6 && hay.includes(w.slice(0, 5))) sc += 3; }
+    if (sc > bs) { bs = sc; best = s; }
+  }
+  return bs >= 4 ? best : null;
+}
+/* Titel von YouTube holen (öffentliche oEmbed-Schnittstelle, ohne Schlüssel) */
+let songTitleRun = false;
+async function songTitles() {
+  if (songTitleRun) return; songTitleRun = true;
+  try {
+    for (const s of songs.filter(x => !x.title)) {
+      const url = "https://www.youtube.com/watch?v=" + s.vid;
+      for (const api of ["https://www.youtube.com/oembed?format=json&url=", "https://noembed.com/embed?url="]) {
+        try { const r = await fetch(api + encodeURIComponent(url)); if (!r.ok) continue; const j = await r.json(); if (j.title) { s.title = String(j.title).slice(0, 120); break; } } catch (e) {}
+      }
+    }
+    if (songs.some(x => x.title)) { store.set("songs", songs); renderSongs(); }
+  } finally { songTitleRun = false; }
+}
+
+let ytApi = null, ytPlayer = null, videoQueue = [], videoIdx = 0;
+const videoDuckSet = new Set(); let videoDucked = false;
+function videoIsOpen() { return mediaKind === "video"; }
+function ytLoad() {
+  if (window.YT && window.YT.Player) return Promise.resolve();
+  if (ytApi) return ytApi;
+  ytApi = new Promise((res, rej) => {
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { if (prev) try { prev(); } catch (e) {} res(); };
+    const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api";
+    s.onerror = () => { ytApi = null; rej(new Error("YouTube nicht erreichbar")); };
+    document.head.appendChild(s);
+    setTimeout(() => { if (!(window.YT && window.YT.Player)) { ytApi = null; rej(new Error("YouTube lädt nicht")); } }, 15000);
+  });
+  return ytApi;
+}
+async function videoPlay(items) {
+  items = (items || []).filter(x => x && x.vid);
+  if (!items.length) return false;
+  stopSpeaking();
+  if (radioIsOn()) radioStop();
+  const v = mediaOpen("video", "🎵 " + songName(items[0]));
+  videoQueue = items; videoIdx = 0; videoDuckSet.clear(); videoDucked = false;
+  const box = el("div", "yt-box"), slot = el("div"); slot.id = "ytSlot"; box.appendChild(slot);
+  const msg = el("div", "yt-msg"); msg.hidden = true;
+  v.body.append(box, msg);
+  if (items.length > 1) v.tools.append(mediaBtn("⏮", () => videoGo(videoIdx - 1)), mediaBtn("⏭", () => videoGo(videoIdx + 1)));
+  v.tools.append(mediaBtn("🎵 Liste", songsOpen));
+  wakePause(); renderWake();
+  try { await ytLoad(); } catch (e) { videoFail(e.message); return true; }
+  if (!videoIsOpen()) return true;
+  ytPlayer = new window.YT.Player("ytSlot", {
+    host: "https://www.youtube-nocookie.com", videoId: items[0].vid, width: "100%", height: "100%",
+    playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, fs: 1 },
+    events: {
+      onReady: e => { if (e.target !== ytPlayer) return; try { e.target.playVideo(); } catch (x) {} },
+      onStateChange: e => {
+        if (!videoIsOpen() || e.target !== ytPlayer) return;   // späte Meldung eines schon geschlossenen Players
+        if (e.data === 1) {   // läuft
+          activity();
+          const cur = videoQueue[videoIdx], s = cur && songs.find(x => x.vid === cur.vid);
+          try { const t = e.target.getVideoData().title; if (t && s && !s.title) { s.title = t.slice(0, 120); store.set("songs", songs); renderSongs(); } if (t && mediaEl) mediaEl.querySelector(".mv-bar h2").textContent = "🎵 " + t; } catch (x) {}
+        }
+        if (e.data === 0) videoGo(videoIdx + 1, true);   // zu Ende → nächstes oder schließen
+      },
+      onError: e => {
+        if (!videoIsOpen() || e.target !== ytPlayer) return;
+        const cur = videoQueue[videoIdx] || {};
+        videoFail(e.data === 101 || e.data === 150 ? "Dieses Video darf nur direkt bei YouTube laufen." : "Das Video ist nicht verfügbar.", cur.vid);
+        if (videoIdx + 1 < videoQueue.length) setTimeout(() => videoGo(videoIdx + 1, true), 4000);
+      }
+    }
+  });
+  return true;
+}
+function videoFail(text, vid) {
+  if (!mediaEl) return;
+  const m = mediaEl.querySelector(".yt-msg"); if (!m) return;
+  m.hidden = false; m.innerHTML = "";
+  m.append(el("p", null, "⚠️ " + text));
+  if (vid) { const a = el("a", "btn primary", "▶ In YouTube öffnen"); a.href = "https://www.youtube.com/watch?v=" + vid; a.target = "_blank"; a.rel = "noopener"; m.appendChild(a); }
+}
+function videoGo(i, auto) {
+  if (!videoIsOpen()) return;
+  if (i >= videoQueue.length || i < 0) { if (auto) setTimeout(() => { if (videoIsOpen()) mediaClose(); }, 1200); return; }
+  videoIdx = i;
+  const cur = videoQueue[i], m = mediaEl.querySelector(".yt-msg"); if (m) m.hidden = true;
+  mediaEl.querySelector(".mv-bar h2").textContent = "🎵 " + songName(cur);
+  try { ytPlayer.loadVideoById(cur.vid); } catch (e) {}
+}
+function videoNext() { videoGo(videoIdx + 1); }
+function videoTeardown() {
+  try { if (ytPlayer) ytPlayer.destroy(); } catch (e) {}
+  ytPlayer = null; videoQueue = []; videoDuckSet.clear(); videoDucked = false;
+  setTimeout(() => { renderWake(); wakeStart(); }, 300);
+}
+/* Während KIRA zuhört oder spricht, pausiert das Video kurz */
+function videoDuck(reason, on) {
+  if (!ytPlayer || !videoIsOpen()) return;
+  on ? videoDuckSet.add(reason) : videoDuckSet.delete(reason);
+  try {
+    if (videoDuckSet.size && !videoDucked && ytPlayer.getPlayerState() === 1) { ytPlayer.pauseVideo(); videoDucked = true; }
+    else if (!videoDuckSet.size && videoDucked) { videoDucked = false; ytPlayer.playVideo(); }
+  } catch (e) {}
+}
+
+function toolVideo(input, remote) {
+  const p = profile(), a = input.action || "play";
+  if (a === "list") return { lieder: songs.map(songName) };
+  if (a === "stop") { if (videoIsOpen()) mediaClose(); return { gestoppt: true }; }
+  if (a === "next") { if (videoIsOpen()) videoNext(); return { ok: true }; }
+  if (a === "add" || a === "remove") {
+    if (p.kid) return { fehler: "Die Liederliste ändern nur Erwachsene." };
+    if (a === "add") {
+      const vid = ytId(input.url); if (!vid) return { fehler: "Kein gültiger YouTube-Link" };
+      songAdd(vid, input.title || ""); return { gespeichert: input.title || "Video" };
+    }
+    const s = songFind(input.query || input.title || ""); if (!s) return { fehler: "Nicht in der Liederliste" };
+    songs = songs.filter(x => x !== s); songsSave(); return { entfernt: songName(s) };
+  }
+  let items = [];
+  const q = String(input.query || "").trim();
+  if (/^(alle|alles|alle lieder|playlist|liederliste|zufall|zufällig|mix|durcheinander)$/i.test(q)) {
+    items = songs.slice(); if (/zuf|mix|durch/i.test(q)) items.sort(() => Math.random() - 0.5);
+  } else if (input.url) {
+    const vid = ytId(input.url); if (!vid) return { fehler: "Kein YouTube-Link" };
+    const s = songs.find(x => x.vid === vid);
+    if (!s && p.kid && S.kidsSongListOnly) return { fehler: "Kinder hören nur Lieder aus der Liederliste. Mama oder Papa können das Lied hinzufügen." };
+    items = [s || { vid, title: String(input.title || "Video").slice(0, 120) }];
+  } else { const s = songFind(q); if (s) items = [s]; }
+  if (!items.length) return {
+    gefunden: false, liste: songs.map(songName).slice(0, 40),
+    hinweis: p.kid || !p.web ? "Nicht in der Liederliste. Sag freundlich, dass Mama oder Papa das Lied in der YouTube-App mit „Teilen → KIRA“ hinzufügen können."
+      : "Nicht in der Liederliste. Du kannst per Websuche einen passenden YouTube-Link suchen und play mit url aufrufen."
+  };
+  const att = { type: "video", items: items.map(s => ({ vid: s.vid, title: songName(s) })) };
+  if (!remote) videoPlay(att.items);
+  return Object.assign({ spielt: att.items.map(x => x.title).slice(0, 5), hinweis: "Läuft schon – nichts mehr dazu sagen." }, remote ? { _att: att } : {});
+}
+/* Ohne KI: „Spiel das Lied vom Wunschknopf“, oder ein YouTube-Link im Text */
+function songLocal(text) {
+  const vid = ytId(text);
+  if (vid) {
+    const s = songs.find(x => x.vid === vid);
+    newGroup(); add("user", text);
+    if (!s && profile().kid && S.kidsSongListOnly) { add("assistant", "Dieses Video ist nicht in der Liederliste."); return true; }
+    const it = s || { vid, title: "Video" };
+    add("assistant", "🎵 " + songName(it));
+    if (!s && !profile().kid) { const row = el("div", "row"); row.appendChild(mediaBtn("➕ In die Liederliste", () => { songAdd(vid, ""); row.remove(); addSystem("🎵 Gespeichert."); })); addEl(row); }
+    videoPlay([it]);
+    return true;
+  }
+  const t = norm(text);
+  if (!/\b(spiel|spiele|spielen|abspielen|hor|horen|sing|singen|leg|zeig|zeige|mach)\b/.test(t)) return false;
+  if (/\b(radio|sender|o3|fm4|o1|kronehit|ausmal\w*|mal|male|malen|bild|bilder|foto|fotos|zeichne\w*|quiz|spiel mit|spielen wir|geschichte)\b/.test(t)) return false;
+  let items = null;
+  if (/\b(alle|meine|unsere) (lieder|songs)\b|\bliederliste\b/.test(t)) items = songs.slice();
+  else { const s = songFind(text); if (s) items = [s]; }
+  if (!items || !items.length) return false;
+  localReply(text, "🎵 " + (items.length > 1 ? items.length + " Lieder" : songName(items[0])));
+  videoPlay(items);
+  return true;
+}
+
+/* Lieder-Auswahl zum Antippen (für Kinder) */
+function songsOpen() {
+  const v = mediaOpen("songs", "🎵 Unsere Lieder");
+  const grid = el("div", "gallery songs-grid");
+  if (!songs.length) grid.append(el("p", "note", "Noch keine Lieder. In der YouTube-App bei einem Video auf „Teilen“ → „KIRA“ tippen."));
+  songs.forEach(s => {
+    const c = el("button", "g-item"), img = el("img"); img.src = "https://i.ytimg.com/vi/" + s.vid + "/mqdefault.jpg"; img.alt = ""; img.loading = "lazy";
+    c.append(img, el("span", "g-title", songName(s)));
+    c.addEventListener("click", () => videoPlay([s]));
+    grid.appendChild(c);
+  });
+  if (songs.length > 1) v.tools.append(mediaBtn("▶ Alle", () => videoPlay(songs.slice())), mediaBtn("🔀", () => videoPlay(songs.slice().sort(() => Math.random() - 0.5))));
+  v.body.appendChild(grid);
+}
+/* Einstellungen: Liederliste */
+function renderSongs() {
+  const box = $("songList"); if (!box) return;
+  box.innerHTML = "";
+  if (!songs.length) { box.append(el("p", "note", "Noch keine Lieder.")); return; }
+  songs.forEach(s => {
+    const row = el("div", "song-item"), img = el("img"); img.src = "https://i.ytimg.com/vi/" + s.vid + "/default.jpg"; img.alt = ""; img.loading = "lazy";
+    const name = el("input"); name.value = s.alias || ""; name.placeholder = s.title || "Name, unter dem die Kinder es rufen";
+    name.title = s.title || "";
+    name.addEventListener("change", () => { s.alias = name.value.trim(); songsSave(); });
+    const info = el("div", "song-info"); info.append(el("div", "song-title", s.title || "(Titel wird geladen …)"), name);
+    const play = el("button", "btn", "▶"); play.addEventListener("click", () => { closeSettings(); videoPlay([s]); });
+    const del = el("button", "btn danger", "🗑"); del.addEventListener("click", () => { songs = songs.filter(x => x !== s); songsSave(); });
+    row.append(img, info, play, del);
+    box.appendChild(row);
+  });
+}
+async function songShareDialog(url) {
+  const vid = ytId(url); if (!vid) return false;
+  const name = el("input"); name.placeholder = "z. B. Wunschknopf";
+  const v = await dialog("🎵 Lied für KIRA speichern", [el("p", "note", "Unter welchem Namen sollen die Kinder es rufen können? (Optional – der YouTube-Titel geht auch.)"), name],
+    [{ label: "Nur abspielen", value: "play" }, { label: "Speichern", value: () => "save", primary: true }]);
+  if (v === "save") { songAdd(vid, name.value.trim()); addSystem("🎵 In der Liederliste gespeichert" + (name.value.trim() ? ": „" + name.value.trim() + "“" : "") + "."); }
+  if (v) videoPlay([songs.find(x => x.vid === vid) || { vid, title: name.value.trim() || "Video" }]);
+  return true;
+}

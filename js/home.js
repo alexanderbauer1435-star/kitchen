@@ -20,6 +20,8 @@ function homeTiles() {
     ["🌙", "Geschichte", "Zum Einschlafen", () => setKidMode("story")],
     ["🌤", "Wetter", "Was ziehe ich an?", () => routeInput("Wie ist das Wetter?")],
     ["⏲", "Timer", openTimers ? openTimers + " läuft" : "Zähneputzen, Spielen …", timerPicker],
+    ["🖍️", "Ausmalen", drawings.length ? drawings.length + " Bilder" : "KIRA malt dir ein Bild", galleryOpen],
+    ["🎵", "Lieder", songs.length ? songs.length + " Lieder" : "Lieblingslieder", songsOpen],
     ["📻", "Radio", radioNow ? radioNow.name + " läuft" : "Musik an", radioPicker]
   ].concat(openNotes().length ? [["📌", "Pinnwand", "Nachrichten lesen", () => routeInput("Was steht auf der Pinnwand?")]] : []);
   const on = openNotes(), rem = reminders.filter(r => !r.fired).length;
@@ -35,6 +37,7 @@ function homeTiles() {
     ["⏲", "Timer", openTimers ? openTimers + " Timer läuft" : "Eier, Nudeln, Backofen", timerPicker],
     ["🌤", "Wetter", dashWeather.data ? Math.round(dashWeather.data.current.temperature_2m) + "° · " + wmo(dashWeather.data.current.weather_code)[1] : "Heute & die nächsten Tage", () => routeInput("Wie ist das Wetter?")],
     ["📻", "Radio", radioNow ? radioNow.name + " läuft" : "Ö3, FM4, Ö1 …", radioPicker],
+    ["🎵", "Lieder & Bilder", songs.length + " Lieder · " + drawings.length + " Bilder", songsOpen],
     ["🎒", "Schule & Briefe", (() => { const d = openDeadlines(7); return d.length ? "⏰ " + dayName(d[0].d.date) + ": " + d[0].d.what : timetable.length ? "Stundenplan & Fristen" : "Stundenplan, Elternbriefe"; })(), () => openDrawer("school")],
     ["🗓", "Wochenplan", todayDish ? "Heute: " + todayDish : "Essen planen", () => openDrawer("plan")]
   ].concat(calReady() ? [["🔔", "Erinnerungen", rem ? rem + " geplant" : "Alarm hier am Tablet", () => openDrawer("remind")]] : [])
@@ -43,7 +46,7 @@ function homeTiles() {
 }
 const HOME_EXAMPLES = ["Was braucht Lena morgen?", "Merk dir: Max mag keine Pilze", "Was steht morgen an?", "Sag den Kindern, das Essen ist fertig", "Setz Milch auf die Einkaufsliste", "Ich will Kaiserschmarrn machen",
   "Trag Freitag um 15 Uhr Zahnarzt für Lena ein", "Timer 8 Minuten für die Eier", "Erinnere mich um 17 Uhr an den Elternabend", "Plan uns die Woche", "Spiel Ö3", "Wie wird das Wetter morgen?"];
-const KID_EXAMPLES = ["Warum ist der Himmel blau?", "Erzähl mir einen Witz", "Wie viele Beine hat eine Spinne?", "Spiel FM4"];
+const KID_EXAMPLES = ["Mal mir ein Ausmalbild von einem Einhorn", "Zeig mir ein Bild von einem Pinguin", "Warum ist der Himmel blau?", "Spiel das Lied vom Wunschknopf"];
 
 function showHome() {
   const g = newGroup(); g.classList.add("home"); document.body.classList.add("at-home");

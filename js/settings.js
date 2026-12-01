@@ -7,7 +7,7 @@ const FIELDS = {   // Eingabefeld-ID → Einstellung
   sKey: "key", sLoc: "location", sCountry: "country", sLang: "lang", sPin: "pin",
   sTtsProvider: "ttsProvider", sVoice: "voice", sRate: "rate",
   sOaKey: "openaiKey", sOaModel: "openaiModel", sOaVoice: "openaiVoice",
-  sElKey: "elevenKey", sElVoice: "elevenVoice", sElModel: "elevenModel",
+  sElKey: "elevenKey", sElVoice: "elevenVoice", sElModel: "elevenModel", sDrawModel: "drawModel",
   sWakeWord: "wakeWord", sIdle: "idleMinutes", sCal: "calendarUrl", sPhotoSec: "photoSeconds", sNightFrom: "nightFrom", sNightTo: "nightTo",
   sTdToken: "todoistToken", sTdProject: "todoistProject", sHaUrl: "haUrl", sHaToken: "haToken",
   sBudget: "budget", sBudgetAction: "budgetAction", sSleep: "sleepMinutes",
@@ -20,7 +20,7 @@ const FIELDS = {   // Eingabefeld-ID → Einstellung
 const CHECKS = { sWeb: "webSearch", sConvo: "convo", sKeepAwake: "keepAwake", sTts: "tts", sWake: "wakeEnabled", sNight: "nightDim",
   sBigView: "bigView", sSplit: "splitView", sLocal: "localCommands", sMotion: "motion",
   sBriefing: "briefing", sBriefMotion: "briefingWaitMotion", sBriefNews: "briefingNews", sSrvClaude: "serverClaude", sSrvSync: "serverSync",
-  sHubEnabled: "hubEnabled", sPushPrivate: "pushPrivate",
+  sHubEnabled: "hubEnabled", sPushPrivate: "pushPrivate", sKidsSongs: "kidsSongListOnly", sNightSleep: "nightSleep",
   sVoiceId: "voiceId", sVoiceTap: "voiceTap", sNtfyListen: "ntfyListen", sNotesAnnounce: "notesAnnounce", sCalEnabled: "calEnabled", sWebFetch: "webFetch" };
 const NUMERIC = new Set(["rate", "idleMinutes", "photoSeconds", "nightFrom", "nightTo", "budget", "sleepMinutes", "voiceTrust", "pvSensitivity", "planPeople", "planMaxMinutes"]);
 let draftProfiles = null, draftPvKeyword = null;
@@ -28,6 +28,8 @@ let draftProfiles = null, draftPvKeyword = null;
 async function openSettings() {
   if (claudeReady() && !(await requirePin("Einstellungen sind mit der Eltern-PIN geschützt."))) return;
   wakePause(); abortListening();
+  { const dm = $("sDrawModel"); dm.innerHTML = ""; const o0 = el("option", null, "wie das Profil (günstig)"); o0.value = ""; dm.appendChild(o0);
+    for (const [id, info] of Object.entries(allModels())) { const o = el("option", null, (info.short || id) + (/sonnet|opus/i.test(id) ? " – schönere Bilder, teurer" : "")); o.value = id; dm.appendChild(o); } }
   for (const [id, k] of Object.entries(FIELDS)) {
     const n = $(id); if (!n) continue;
     const v = S[k] == null ? "" : String(S[k]);
@@ -40,7 +42,7 @@ async function openSettings() {
   $("originHint").textContent = location.origin;
   draftProfiles = JSON.parse(JSON.stringify(S.profiles));
   draftPvKeyword = null;
-  renderProfilesEditor(); fillRoleMembers(); showWakeFields(); showRoleFields(); renderPvStatus(); renderMemory(); fillMemoryAbout(); renderHubStatus();
+  renderProfilesEditor(); fillRoleMembers(); showWakeFields(); showRoleFields(); renderPvStatus(); renderMemory(); fillMemoryAbout(); renderHubStatus(); renderSongs(); renderAwake();
   $("hubRow").hidden = S.deviceRole === "phone"; $("annBtn").hidden = !hubIsClient(); $("hubReset").hidden = !hubIsHub();
   $("sVoiceTrust").value = String(S.voiceTrust); $("sPvSens").value = String(S.pvSensitivity);
   $("voiceIdNote").textContent = (S.voiceTapBroken || IS_ANDROID) ? "Hinweis: Auf Android teilt sich das Mikrofon nicht mit der Google-Spracherkennung. Die Stimme wird daher am Aktivierungswort erkannt – dafür das Offline-Aktivierungswort (Picovoice) einrichten. Ohne erkennt KIRA niemanden automatisch und fragt nach, wenn es wichtig ist." : "";
@@ -100,7 +102,7 @@ $("saveBtn").addEventListener("click", () => {
   wakeFatal = false; webSearchDisabled = false;
   if (tdChanged) { tdProjectId = null; tdSync(true); }
   if (syncReady()) syncNow();
-  hubStart();
+  hubStart(); applyWakeLock();
   if (pvChanged) pvRestart();
   if (ntfyChanged) ntfyRestart();
   applyAll();
@@ -302,6 +304,11 @@ $("addProfile").addEventListener("click", () => { draftProfiles.push(newMember(f
 $("addKid").addEventListener("click", () => { draftProfiles.push(newMember(true)); renderProfilesEditor(); });
 $("voiceTestBtn").addEventListener("click", () => testVoiceId());
 $("annBtn").addEventListener("click", () => hubAnnounce());
+$("songAddBtn").addEventListener("click", () => {
+  const vid = ytId($("songUrl").value);
+  if (!vid) { infoDialog("Kein YouTube-Link", ["Bitte einen Link wie https://youtu.be/… oder https://www.youtube.com/watch?v=… einfügen."]); return; }
+  songAdd(vid, $("songName").value.trim()); $("songUrl").value = ""; $("songName").value = "";
+});
 $("hubReset").addEventListener("click", async () => {
   if (!(await confirmDialog("Neuen Familienschlüssel erzeugen?", "Alle Handys müssen danach den QR-Code neu scannen. Sinnvoll, wenn ein Handy verloren ging.", "Neu erzeugen"))) return;
   hubNewSecrets(); hubClients = {}; store.set("hubClients", {}); store.set("hubSince", ""); saveS(); hubStart(); renderHubStatus();
