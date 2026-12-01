@@ -452,10 +452,15 @@
 
     <details>
       <summary>📱 Handys &amp; Pinnwand</summary>
-      <div class="note">„Sag den Kindern …“ landet auf der Pinnwand am Tablet und als Push-Nachricht am Handy (kostenlose App <b>ntfy</b>, Android &amp; iPhone). Auf den Handys kann außerdem KIRA selbst laufen – mit denselben Listen, Rezepten und dem Kalender (über den eigenen Server).</div>
+      <div class="note">Auf den Handys läuft KIRA mit denselben Listen, Rezepten, Pinnwand und demselben Gedächtnis. Empfohlen: <b>Tablet-Zentrale</b> – alle Daten bleiben am Tablet, die Handys verbinden sich Ende-zu-Ende-verschlüsselt über den kostenlosen Dienst ntfy, und das Tablet beantwortet auch die Fragen der Handys (kein API-Key am Handy). Dafür muss KIRA am Tablet offen und mit dem WLAN verbunden bleiben. Push-Benachrichtigungen kommen über die kostenlose App <b>ntfy</b> (Android &amp; iPhone).</div>
       <div class="field"><label for="sRole">Dieses Gerät ist</label>
         <select id="sRole"><option value="tablet">das Küchen-Tablet</option><option value="phone">ein Handy</option></select></div>
       <div class="field" id="roleMemberField"><label for="sRoleMember">Handy von</label><select id="sRoleMember"></select></div>
+      <h4>Verbindung</h4>
+      <div class="toggle" id="hubRow"><span>📡 Tablet ist die Zentrale – Daten bleiben zu Hause, Handys verbinden sich verschlüsselt (Ende-zu-Ende) über ntfy</span><input type="checkbox" id="sHubEnabled"></div>
+      <div class="toggle"><span>🔒 Benachrichtigungen ohne Inhalt („Neue Nachricht – in KIRA ansehen“)</span><input type="checkbox" id="sPushPrivate"></div>
+      <div id="hubStatus" class="note"></div>
+      <div class="row"><button class="btn" id="annBtn" hidden>📢 Durchsage in die Küche</button><button class="btn danger" id="hubReset">Neuen Familienschlüssel</button></div>
       <h4>Push (ntfy)</h4>
       <div class="field"><label for="sNtfyServer">ntfy-Server</label><input id="sNtfyServer" placeholder="https://ntfy.sh"></div>
       <div class="field"><label for="sNtfyTopic">Familien-Kanal (wie ein Passwort – lang und zufällig)</label><input id="sNtfyTopic" autocomplete="off" placeholder="kira-…"></div>
@@ -465,7 +470,7 @@
       <div id="ntfyResult" class="note"></div>
       <h4>Handy verbinden</h4>
       <div class="row"><button class="btn primary" id="phoneConnect">📱 QR-Code für ein Handy</button></div>
-      <div class="note">Der QR-Code enthält die KIRA-Adresse, den Server-Zugang und den Push-Kanal. Am Handy scannen → in Chrome öffnen → „Zum Startbildschirm“. Der Anthropic-Key wird nicht übertragen (die Handys nutzen den Server).</div>
+      <div class="note">Der QR-Code enthält die KIRA-Adresse, den Familienschlüssel der Zentrale und den Push-Kanal. Am Handy scannen → in Chrome öffnen → Person wählen → „Zum Startbildschirm“. Der Anthropic-Key wird nicht übertragen – die Handys fragen das Tablet.</div>
     </details>
 
     <details>
@@ -528,7 +533,7 @@
     </details>
 
     <div class="row"><button class="btn primary big" id="saveBtn">Speichern</button></div>
-    <div class="note center">KIRA · Kin Intelligence for Routines &amp; Assistance · v8</div>
+    <div class="note center">KIRA · Kin Intelligence for Routines &amp; Assistance · v9</div>
   </div>
 </div>
 
@@ -553,6 +558,7 @@
 <script src="js/memory.js"></script>
 <script src="js/school.js"></script>
 <script src="js/claude.js"></script>
+<script src="js/hub.js"></script>
 <script src="js/briefing.js"></script>
 <script src="js/quick.js"></script>
 <script src="js/home.js"></script>

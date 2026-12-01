@@ -75,7 +75,7 @@ async function start() {
   if (!claudeReady()) showWelcome();
   showHome();
   setStatus(idleStatus());
-  ntfyRestart(); renderNotes();
+  ntfyRestart(); renderNotes(); hubStart();
   if (calReady()) calLoad(false);
   const shared = sharedRecipeFromUrl();
   if (shared && claudeReady()) setTimeout(() => importRecipeLink(shared), 700);

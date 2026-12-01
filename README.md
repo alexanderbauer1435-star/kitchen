@@ -12,7 +12,8 @@ Reine Web-App ohne Server: läuft über GitHub Pages, Schlüssel bleiben nur im 
 | 🎙️ Wer spricht? | Erkennt Familienmitglieder an der Stimme (am Gerät, nichts wird hochgeladen); fragt nur nach, wenn es darauf ankommt |
 | 📅 Familienkalender | Eigener Google-Kalender „Familienkalender“: Termine per Stimme eintragen und abfragen, auf allen Handys sichtbar |
 | 📌 Pinnwand & Push | „Sag den Kindern …“ → Pinnwand am Tablet + Push am Handy (ntfy); Nachrichten vom Handy werden in der Küche angesagt |
-| 📱 Handys | KIRA per QR-Code auf die Handys bringen – gleiche Listen, Rezepte, Pinnwand, Kalender |
+| 📱 Handys | KIRA per QR-Code auf die Handys bringen – gleiche Listen, Rezepte, Pinnwand, Gedächtnis; das Tablet ist die Zentrale, die Daten bleiben zu Hause |
+| 📢 Durchsage | Vom Handy aus etwas in der Küche laut sagen lassen („Essen ist fertig!“) |
 | 🔗 Rezept-Import | Link (auch „Teilen → KIRA“ am Handy) oder Foto aus dem Kochbuch → vollständig ins Rezeptbuch |
 | ✨ Wochenplaner | KI plant die Woche nach Vorlieben, Vorrat und Budget und schreibt die Einkaufsliste |
 | 🌤️ Wetter | Wetterkarte direkt in der App (Open-Meteo, ohne Key) |
@@ -115,6 +116,21 @@ Benötigt den eigenen Server (unten). KIRA bekommt nur Zugriff auf Kalender, die
 
 Beispiele: „Was steht morgen an?“ (gratis, ohne KI), „Trag Freitag um 15 Uhr Zahnarzt für Lena ein“, „Haben wir am Wochenende schon was vor?“.
 
+## Tablet-Zentrale (empfohlen)
+
+Das Küchen-Tablet ist die Zentrale: Dort liegen alle gemeinsamen Daten und der Anthropic-Key. Die Handys verbinden sich über den Nachrichtendienst **ntfy** – jede Nachricht ist mit einem Familienschlüssel (AES-256-GCM) verschlüsselt, den nur eure Geräte kennen. ntfy sieht nur unlesbare Zeichen und löscht sie nach spätestens 12 Stunden. Kein eigener Server, kein Konto.
+
+1. Am Tablet: ⚙️ → **Handys & Pinnwand** → **„📡 Tablet ist die Zentrale“** einschalten → Speichern.
+2. **📱 QR-Code für ein Handy** → am Handy mit der Kamera scannen → in Chrome öffnen → Person wählen → im Chrome-Menü **„Zum Startbildschirm hinzufügen“**.
+3. Fertig: Einkaufsliste, Wochenplan, Rezepte, Erinnerungen, Vorrat, Pinnwand, Gedächtnis, Stundenplan und Briefe sind auf allen Geräten gleich. Fragen am Handy beantwortet das Tablet – im Profil der Person, mit ihrem Budget (Kinder bleiben Kinder). Timer, Radio und Koch-Modus laufen direkt am Handy.
+
+**Gut zu wissen:**
+- KIRA muss am Tablet **offen** und im WLAN sein. Ist das Tablet aus, sagt das Handy „Das Tablet antwortet gerade nicht“. Änderungen am Handy werden gemerkt und nachgereicht.
+- Fotos (Kühlschrank, Briefe) gehen über die Zentrale nicht – dafür am Tablet fotografieren.
+- ntfy.sh ist gratis mit Tageskontingent. Der Status in den Einstellungen zeigt, wie viele Nachrichten heute verschickt wurden. Reicht es nicht: ntfy-Supporter-Abo oder ein eigener ntfy-Server (Feld „ntfy-Server“).
+- Handy verloren? Am Tablet **„Neuen Familienschlüssel“** → alle anderen Handys scannen den QR-Code neu.
+- Google-Kalender eintragen geht weiterhin nur mit dem eigenen Server (unten).
+
 ## Handys verbinden
 
 Es gibt drei Wege, die sich ergänzen:
@@ -122,16 +138,18 @@ Es gibt drei Wege, die sich ergänzen:
 | Weg | Was am Handy ankommt | Einrichtung |
 |---|---|---|
 | **Push (ntfy)** | „Sag den Kindern …“ als Benachrichtigung; vom Handy aus Nachrichten an die Küche schicken | App **ntfy** (Android/iOS, gratis) → Familien-Kanal abonnieren (+ eigener Kanal `…-name`) |
-| **KIRA am Handy** | Gleiche Einkaufsliste, Rezepte, Wochenplan, Vorrat, Pinnwand, Kalender; KIRA fragen ohne eigenen Key | ⚙️ → **Handys & Pinnwand** → **📱 QR-Code** am Handy scannen → Person wählen → „Zum Startbildschirm“ |
+| **KIRA am Handy** | Gleiche Einkaufsliste, Rezepte, Wochenplan, Vorrat, Pinnwand, Gedächtnis; KIRA fragen ohne eigenen Key | Tablet-Zentrale (oben) oder eigener Server → **📱 QR-Code** am Handy scannen → Person wählen → „Zum Startbildschirm“ |
 | **Google-Kalender** | Familienkalender in der normalen Kalender-App | „Mit Familie teilen“ (siehe oben) |
 
-**Was abgeglichen wird** (über den eigenen Server, etwa jede Minute und wenige Sekunden nach jeder Änderung): Einkaufsliste, Wochenplan, Rezepte, Erinnerungen, Vorrat, Pinnwand, Gedächtnis, Stundenplan, Briefe. **Was am Gerät bleibt:** API-Keys, Stimmproben, Einstellungen. Ändern zwei Geräte gleichzeitig dieselbe Liste, führt KIRA die Änderungen zusammen (Hinzugefügtes bleibt, Gelöschtes bleibt gelöscht).
+**Was abgeglichen wird** (über die Tablet-Zentrale sofort, über den eigenen Server etwa jede Minute): Einkaufsliste, Wochenplan, Rezepte, Erinnerungen, Vorrat, Pinnwand, Gedächtnis, Stundenplan, Briefe. **Was am Gerät bleibt:** API-Keys, Stimmproben, Einstellungen. Ändern zwei Geräte gleichzeitig dieselbe Liste, führt KIRA die Änderungen zusammen (Hinzugefügtes bleibt, Gelöschtes bleibt gelöscht).
 
-Der QR-Code enthält Server-Adresse, Server-Token und Push-Kanal (nicht den Anthropic-Key) – nur Familienmitgliedern zeigen. Der Push-Kanal ist wie ein Passwort: lang und zufällig lassen (Knopf „🎲 Kanal erzeugen“). Am Handy installiert, erscheint KIRA auch im **Teilen-Menü** – so landet ein Rezept-Link mit zwei Tipps im Rezeptbuch.
+Der QR-Code enthält den Familienschlüssel (bzw. Server-Adresse und Token) und den Push-Kanal, nicht den Anthropic-Key – nur Familienmitgliedern zeigen. Der Push-Kanal ist wie ein Passwort: lang und zufällig lassen (Knopf „🎲 Kanal erzeugen“). Mit **„🔒 Benachrichtigungen ohne Inhalt“** (Standard) steht in der Push-Nachricht nur „Neue Nachricht – in KIRA ansehen“; der Text selbst geht nur verschlüsselt über die Zentrale.
+
+**ntfy-App:** Android im Google Play Store oder bei F-Droid, iPhone im App Store – jeweils „ntfy“ von Philipp C. Heckel. Infos unter ntfy.sh. Am Handy installiert, erscheint KIRA auch im **Teilen-Menü** – so landet ein Rezept-Link mit zwei Tipps im Rezeptbuch.
 
 ## Eigener Server (optional, Cloudflare Worker, kostenlos)
 
-Damit liegt der Anthropic-Key nicht mehr am Tablet, und Einkaufsliste, Wochenplan, Rezepte, Erinnerungen und Vorrat werden zwischen Tablet, Handys usw. abgeglichen.
+Alternative zur Tablet-Zentrale, falls die Handys auch ohne laufendes Tablet funktionieren sollen oder Google-Kalender-Einträge gewünscht sind. Damit liegt der Anthropic-Key nicht mehr am Tablet, und Einkaufsliste, Wochenplan, Rezepte, Erinnerungen und Vorrat werden zwischen Tablet, Handys usw. abgeglichen.
 
 1. Kostenloses Konto auf cloudflare.com → **Workers & Pages → Create → Worker** (Name z. B. `kira`) → **Edit code** → Inhalt von `server/worker.js` einfügen → **Deploy**.
 2. **Storage & Databases → KV → Create namespace** (Name `kira-sync`). Im Worker unter **Settings → Bindings → KV namespace**: Variable `KIRA` → diesen Namespace.

@@ -108,7 +108,7 @@ function toolTimer(input) {
 }
 function removeTimer(id) {
   const t = timers.get(id); if (t) t.el.remove(); timers.delete(id);
-  renderDashTimers();
+  if (typeof renderDashTimers === "function") renderDashTimers();
   if (!document.querySelector(".timer.ringing")) stopAlarm();
 }
 function tickTimers() {
@@ -122,7 +122,7 @@ function tickTimers() {
       speak("Der Timer " + t.label + " ist abgelaufen.", true);
     }
   }
-  renderDashTimers();
+  if (typeof renderDashTimers === "function") renderDashTimers();
 }
 setInterval(tickTimers, 250);
 

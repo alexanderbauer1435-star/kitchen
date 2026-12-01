@@ -96,7 +96,8 @@ async function toolFamilyMessage(input) {
   if (!n) return { fehler: "Text fehlt" };
   let pushed = 0, pushErr = null;
   if (input.push !== false && rc.topics.length) {
-    for (const tp of rc.topics) { try { await ntfyPublish(tp, input.text, "📌 " + (from ? "Von " + from : "Von KIRA") + (rc.label !== "alle" ? " an " + rc.label : ""), n.id); pushed++; } catch (e) { pushErr = e.message; } }
+    const body = S.pushPrivate && (hubIsHub() || syncReady()) ? "Neue Nachricht" + (from ? " von " + from : "") + " – in KIRA ansehen" : input.text;
+    for (const tp of rc.topics) { try { await ntfyPublish(tp, body, "📌 " + (from ? "Von " + from : "Von KIRA") + (rc.label !== "alle" ? " an " + rc.label : ""), n.id); pushed++; } catch (e) { pushErr = e.message; } }
   }
   return { ok: true, pinnwand: true, an: rc.label, push: pushed ? "an " + pushed + " Kanal/Kanäle gesendet" : (S.ntfyTopic ? "Push fehlgeschlagen: " + pushErr : "kein Push eingerichtet, nur Pinnwand"), unbekannt: rc.unknown || undefined };
 }
@@ -151,6 +152,7 @@ function ntfyIncoming(m) {
   if (ntfySent.has(m.id)) return;
   const tags = m.tags || [];
   const nidTag = tags.find(t => t.startsWith("nid-")), nid = nidTag ? nidTag.slice(4) : "ntfy-" + m.id;
+  if (nidTag && typeof hubActive === "function" && hubActive()) return;   // kommt verschlüsselt über die Zentrale
   if (notes.some(n => n.id === nid)) return;
   const from = (m.title || "").replace(/^📌\s*/, "").replace(/^Von\s+/i, "").replace(/\s+an\s+.*$/, "") || "Handy";
   const toMe = S.deviceRole === "phone" && S.deviceMember && m.topic !== S.ntfyTopic ? (memberById(S.deviceMember) || {}).name : "alle";
@@ -169,19 +171,21 @@ function b64url(s) { return btoa(unescape(encodeURIComponent(s))).replace(/\+/g,
 function unb64url(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return decodeURIComponent(escape(atob(s))); }
 function phoneSetupLink() {
   const cfg = { v: 1, u: S.serverUrl || "", t: S.serverToken || "", n: S.ntfyServer, c: S.ntfyTopic, cal: !!S.calEnabled, cn: S.calName, loc: S.location, lang: S.lang,
+    hk: hubIsHub() ? S.hubKey : "", ht: hubIsHub() ? S.hubTopic : "", pp: !!S.pushPrivate,
     m: members().map(m => ({ id: m.id, name: m.name, emoji: m.emoji, kid: !!m.kid, aliases: m.aliases || "", model: m.model, web: m.web, budget: m.budget })) };
   return location.origin + location.pathname + "#setup=" + b64url(JSON.stringify(cfg));
 }
 $("phoneConnect").addEventListener("click", () => {
   Object.assign(S, { serverUrl: $("sSrvUrl").value.trim(), serverToken: $("sSrvToken").value.trim(), ntfyServer: $("sNtfyServer").value.trim() || "https://ntfy.sh", ntfyTopic: $("sNtfyTopic").value.trim() });
-  if (!S.serverUrl && !S.ntfyTopic) { infoDialog("Erst einrichten", ["Für die Verbindung mit Handys braucht es den eigenen KIRA-Server (Listen, Kalender, KI ohne Key am Handy) und/oder einen Push-Kanal (ntfy). Beides weiter unten bzw. hier eintragen."]); return; }
+  if ($("sHubEnabled").checked && !hubIsHub()) { S.hubEnabled = true; saveS(); hubStart(); }
+  if (!S.serverUrl && !S.ntfyTopic && !hubIsHub()) { infoDialog("Erst einrichten", ["Für die Verbindung mit Handys oben „Tablet ist die Zentrale“ einschalten (oder einen eigenen Server eintragen)."]); return; }
   const link = phoneSetupLink();
-  const warn = el("p", "note", "⚠️ Der Code enthält den Server-Zugang – nur Familienmitgliedern zeigen.");
+  const warn = el("p", "note", "⚠️ Der Code enthält den Familienschlüssel – nur Familienmitgliedern zeigen.");
   const steps = el("ol", "steps");
   ["Am Handy die Kamera auf den Code richten und den Link in Chrome (Android) bzw. Safari (iPhone) öffnen.",
    "Auswählen, wessen Handy es ist – fertig.",
    "Im Browser-Menü „Zum Startbildschirm hinzufügen“ – dann ist KIRA eine App.",
-   S.ntfyTopic ? "Für Push: App „ntfy“ installieren und den Kanal abonnieren (wird nach der Einrichtung am Handy angezeigt)." : "Tipp: Für Push-Nachrichten oben einen ntfy-Kanal erzeugen."
+   S.ntfyTopic ? "Für Benachrichtigungen, wenn KIRA am Handy zu ist: App „ntfy“ installieren und den angezeigten Kanal abonnieren." : "Tipp: Für Push-Nachrichten oben einen ntfy-Kanal erzeugen."
   ].forEach(t => steps.appendChild(el("li", null, t)));
   const copy = el("button", "btn", "Link kopieren");
   copy.addEventListener("click", () => { navigator.clipboard && navigator.clipboard.writeText(link).then(() => copy.textContent = "✓ Kopiert"); });
@@ -215,16 +219,19 @@ async function phoneSetupFromHash() {
   });
   if (!pick) return false;
   const profiles = S.profiles.filter(p => p.household).concat((cfg.m || []).map(x => Object.assign({ prompt: x.kid ? KID_PROMPT : "", ha: false, voice: { s: [] } }, memberById(x.id) || {}, x)));
+  const viaHub = !!(cfg.hk && cfg.ht);
   Object.assign(S, {
-    serverUrl: cfg.u || S.serverUrl, serverToken: cfg.t || S.serverToken, serverClaude: !!(cfg.u && cfg.t) && !S.key, serverSync: !!(cfg.u && cfg.t),
+    serverUrl: cfg.u || S.serverUrl, serverToken: cfg.t || S.serverToken, serverClaude: !!(cfg.u && cfg.t) && !S.key, serverSync: !!(cfg.u && cfg.t) && !viaHub,
+    hubClient: viaHub && pick !== "__tablet", hubKey: cfg.hk || S.hubKey, hubTopic: cfg.ht || S.hubTopic, pushPrivate: cfg.pp != null ? !!cfg.pp : S.pushPrivate,
     ntfyServer: cfg.n || S.ntfyServer, ntfyTopic: cfg.c || S.ntfyTopic, calEnabled: !!cfg.cal && !!cfg.u, calName: cfg.cn || S.calName,
     location: cfg.loc || S.location, lang: cfg.lang || S.lang, profiles,
     deviceRole: pick === "__tablet" ? "tablet" : "phone", deviceMember: pick === "__tablet" ? "" : pick
   });
   if (S.deviceRole === "phone") Object.assign(S, { wakeEnabled: false, idleMinutes: 0, briefing: false, motion: false, splitView: false, notesAnnounce: false });
   saveS();
+  if (viaHub) hubStart();   // gleich verbinden, nicht erst nach dem Schließen des Dialogs
   const me = memberById(S.deviceMember);
-  const info = [el("p", "note", "✅ Fertig" + (me ? " – hallo " + me.name + "!" : "") + " Listen, Rezepte, Pinnwand" + (S.calEnabled ? " und Kalender" : "") + " sind jetzt verbunden.")];
+  const info = [el("p", "note", "✅ Fertig" + (me ? " – hallo " + me.name + "!" : "") + " Listen, Rezepte, Pinnwand" + (S.calEnabled ? " und Kalender" : "") + " sind jetzt verbunden" + (viaHub ? " – verschlüsselt über das Küchen-Tablet." : "."))];
   if (S.ntfyTopic && me) {
     info.push(el("p", "note", "Für Push-Nachrichten: App „ntfy“ installieren → ＋ → diese zwei Kanäle abonnieren:"));
     const code = el("div", "code-box"); code.textContent = S.ntfyTopic + "\n" + memberTopic(me); info.push(code);

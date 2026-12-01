@@ -93,7 +93,7 @@ function packCheck(force) {
   // Push an die Kinder (eigener Kanal), falls eingerichtet
   if (S.ntfyTopic) {
     const kids = [...new Set(ttFor(tomorrow).filter(t => t.bring).map(t => t.member))];
-    kids.forEach(id => { const m = memberById(id); if (m) ntfyPublish(memberTopic(m), "Für morgen einpacken: " + [...new Set(ttFor(tomorrow, id).filter(t => t.bring).map(t => t.bring))].join(", "), "🎒 KIRA").catch(() => {}); });
+    kids.forEach(id => { const m = memberById(id); if (m) ntfyPublish(memberTopic(m), S.pushPrivate && (hubIsHub() || syncReady()) ? "Denk ans Taschepacken für morgen – in KIRA steht, was du brauchst." : "Für morgen einpacken: " + [...new Set(ttFor(tomorrow, id).filter(t => t.bring).map(t => t.bring))].join(", "), "🎒 KIRA").catch(() => {}); });
   }
 }
 setInterval(() => packCheck(false), 30000);

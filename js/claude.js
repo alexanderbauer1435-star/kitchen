@@ -9,7 +9,7 @@ function apiHeaders(beta) {
   if (beta) h["anthropic-beta"] = beta;
   return h;
 }
-function claudeReady() { return !!S.key || serverClaude(); }
+function claudeReady() { return !!S.key || serverClaude() || (typeof hubRelay === "function" && hubRelay()); }
 async function apiError(r) {
   let msg = "HTTP " + r.status;
   try { const j = await r.json(); if (j.error && j.error.message) msg = j.error.message; } catch (e) {}
@@ -98,14 +98,20 @@ function buildTools(p) {
   if (calReady()) t.push(T_CAL);
   if (members().length) t.push(T_SPEAKER);
   if (p.ha && haReady()) t.push(T_HA_FIND, T_HA_CTRL);
-  if (S.webFetch && turnHasUrl && !webFetchDisabled) t.push({ type: "web_fetch_20250910", name: "web_fetch", max_uses: 3, max_content_tokens: 12000 });
+  if (p.remote) {   // Frage vom Handy über die Tablet-Zentrale: nichts, was nur am Tablet passiert
+    const local = new Set(["timer", "radio", "show_recipe", "open_website", "set_speaker", "smarthome_find", "smarthome_control"]);
+    for (let i = t.length - 1; i >= 0; i--) if (local.has(t[i].name)) t.splice(i, 1);
+  }
+  if (S.webFetch && turnHasUrl && !webFetchDisabled && !p.remote) t.push({ type: "web_fetch_20250910", name: "web_fetch", max_uses: 3, max_content_tokens: 12000 });
   if (p.web && S.webSearch && !webSearchDisabled) {
     t.push({ type: "web_search_20250305", name: "web_search", max_uses: 3,
       user_location: { type: "approximate", city: S.location || "Wien", country: (S.country || "AT").toUpperCase(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Vienna" } });
   }
   return t;
 }
-async function runTool(name, input) {
+async function runTool(name, input, remote) {
+  if (remote && (["timer", "radio", "show_recipe", "open_website", "set_speaker", "smarthome_find", "smarthome_control"].includes(name) || (name === "recipe_book" && input.action === "open")))
+    return { fehler: "Das geht nur direkt am jeweiligen Gerät." };
   switch (name) {
     case "get_weather": return toolWeather(input);
     case "timer": return toolTimer(input);
@@ -172,7 +178,7 @@ Werkzeuge:
   s += "\nHaushalt: " + (S.planPeople || 4) + " Personen" + (S.planMaxMinutes ? ", werktags max. " + S.planMaxMinutes + " Minuten Kochzeit" : "") + (S.planBudget ? ", Essensbudget ca. " + S.planBudget + " € pro Woche" : "") + ".";
   if (p.kid) s += "\n\n" + (p.prompt || KID_PROMPT);
   else if (p.prompt) s += "\n\nZusätzliche Anweisungen für dieses Profil: " + p.prompt;
-  if (kidMode && KID_MODES[kidMode]) s += "\n\n" + KID_MODES[kidMode].prompt;
+  if (kidMode && KID_MODES[kidMode] && !p.remote) s += "\n\n" + KID_MODES[kidMode].prompt;
   return s;
 }
 function turnContext() {
@@ -285,6 +291,7 @@ async function routeInput(text) {
 async function handleInput(text, image, opts) {
   opts = opts || {};
   if (busy) return;
+  if (hubRelay()) return hubHandleInput(text, image, opts);   // Handy ohne Key: das Tablet antwortet
   if (!claudeReady()) { addSystem("Bitte zuerst den API-Key in den Einstellungen eintragen."); openSettings(); return; }
   abortListening(); stopSpeaking(); wakePause();
 

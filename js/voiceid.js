@@ -222,12 +222,14 @@ let vidTurnTs = 0, vidLastFeat = null, vidLastResult = null;
 const SPEAKER_HOLD_MS = 4 * 60000;
 
 function speakerId() {
+  if (typeof hubRemoteMember !== "undefined" && hubRemoteMember) return hubRemoteMember;
   if (S.deviceRole === "phone" && S.deviceMember && memberById(S.deviceMember)) return S.deviceMember;
   if (!speaker.id || Date.now() - speaker.ts > SPEAKER_HOLD_MS) return null;
   if (speaker.source === "voice" && speaker.conf < S.voiceTrust) return null;
   return speaker.id;
 }
 function speakerInfo() {
+  if (typeof hubRemoteMember !== "undefined" && hubRemoteMember) { const m = memberById(hubRemoteMember); if (m) return { known: true, id: m.id, text: m.name + (m.kid ? " (Kind)" : "") + " (am Handy)" }; }
   if (S.deviceRole === "phone" && S.deviceMember) { const m = memberById(S.deviceMember); if (m) return { known: true, id: m.id, text: m.name + " (eigenes Handy)" }; }
   const fresh = Date.now() - speaker.ts < SPEAKER_HOLD_MS;
   const sid = speakerId();

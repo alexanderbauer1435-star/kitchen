@@ -15,7 +15,7 @@ const SYNC_COLS = {
   timetable: { get: () => timetable, set: v => { timetable = v; store.set("timetable", timetable); renderSchool(); } },
   letters:   { get: () => letters,   set: v => { letters = v;   store.set("letters", letters);     renderSchool(); renderSide(); } }
 };
-const SECRET_KEYS = ["key", "openaiKey", "elevenKey", "todoistToken", "haToken", "serverToken", "pin", "pvKey", "ntfyTopic"];
+const SECRET_KEYS = ["key", "openaiKey", "elevenKey", "todoistToken", "haToken", "serverToken", "pin", "pvKey", "ntfyTopic", "hubKey", "hubTopic"];
 
 /* ---------------- Export / Import ---------------- */
 function exportBackup(withSecrets) {
@@ -82,6 +82,7 @@ function syncReady() { return !!(S.serverSync && S.serverUrl && S.serverToken); 
 function markDirty(col) {
   if (syncApplying) return;
   syncMeta[col] = Date.now(); store.set("syncMeta", syncMeta);
+  if (typeof hubChanged === "function") hubChanged();
   if (syncReady()) { clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), 2500); }
 }
 async function serverFetch(path, opts) {

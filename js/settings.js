@@ -20,6 +20,7 @@ const FIELDS = {   // Eingabefeld-ID → Einstellung
 const CHECKS = { sWeb: "webSearch", sConvo: "convo", sKeepAwake: "keepAwake", sTts: "tts", sWake: "wakeEnabled", sNight: "nightDim",
   sBigView: "bigView", sSplit: "splitView", sLocal: "localCommands", sMotion: "motion",
   sBriefing: "briefing", sBriefMotion: "briefingWaitMotion", sBriefNews: "briefingNews", sSrvClaude: "serverClaude", sSrvSync: "serverSync",
+  sHubEnabled: "hubEnabled", sPushPrivate: "pushPrivate",
   sVoiceId: "voiceId", sVoiceTap: "voiceTap", sNtfyListen: "ntfyListen", sNotesAnnounce: "notesAnnounce", sCalEnabled: "calEnabled", sWebFetch: "webFetch" };
 const NUMERIC = new Set(["rate", "idleMinutes", "photoSeconds", "nightFrom", "nightTo", "budget", "sleepMinutes", "voiceTrust", "pvSensitivity", "planPeople", "planMaxMinutes"]);
 let draftProfiles = null, draftPvKeyword = null;
@@ -39,7 +40,8 @@ async function openSettings() {
   $("originHint").textContent = location.origin;
   draftProfiles = JSON.parse(JSON.stringify(S.profiles));
   draftPvKeyword = null;
-  renderProfilesEditor(); fillRoleMembers(); showWakeFields(); showRoleFields(); renderPvStatus(); renderMemory(); fillMemoryAbout();
+  renderProfilesEditor(); fillRoleMembers(); showWakeFields(); showRoleFields(); renderPvStatus(); renderMemory(); fillMemoryAbout(); renderHubStatus();
+  $("hubRow").hidden = S.deviceRole === "phone"; $("annBtn").hidden = !hubIsClient(); $("hubReset").hidden = !hubIsHub();
   $("sVoiceTrust").value = String(S.voiceTrust); $("sPvSens").value = String(S.pvSensitivity);
   $("voiceIdNote").textContent = (S.voiceTapBroken || IS_ANDROID) ? "Hinweis: Auf Android teilt sich das Mikrofon nicht mit der Google-Spracherkennung. Die Stimme wird daher am Aktivierungswort erkannt – dafür das Offline-Aktivierungswort (Picovoice) einrichten. Ohne erkennt KIRA niemanden automatisch und fragt nach, wenn es wichtig ist." : "";
   $("sVoiceTap").closest(".toggle").hidden = IS_ANDROID;
@@ -98,6 +100,7 @@ $("saveBtn").addEventListener("click", () => {
   wakeFatal = false; webSearchDisabled = false;
   if (tdChanged) { tdProjectId = null; tdSync(true); }
   if (syncReady()) syncNow();
+  hubStart();
   if (pvChanged) pvRestart();
   if (ntfyChanged) ntfyRestart();
   applyAll();
@@ -298,6 +301,11 @@ function newMember(kid) {
 $("addProfile").addEventListener("click", () => { draftProfiles.push(newMember(false)); renderProfilesEditor(); });
 $("addKid").addEventListener("click", () => { draftProfiles.push(newMember(true)); renderProfilesEditor(); });
 $("voiceTestBtn").addEventListener("click", () => testVoiceId());
+$("annBtn").addEventListener("click", () => hubAnnounce());
+$("hubReset").addEventListener("click", async () => {
+  if (!(await confirmDialog("Neuen Familienschlüssel erzeugen?", "Alle Handys müssen danach den QR-Code neu scannen. Sinnvoll, wenn ein Handy verloren ging.", "Neu erzeugen"))) return;
+  hubNewSecrets(); hubClients = {}; store.set("hubClients", {}); store.set("hubSince", ""); saveS(); hubStart(); renderHubStatus();
+});
 $("micDiagBtn").addEventListener("click", () => { const l = $("sLang").value; if (l !== S.lang) { S.lang = l; saveS(); } micDiagnose(); });
 
 /* Aktivierungswort-Felder */

@@ -434,3 +434,8 @@ ol.steps{padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:
 .letter-item .ls{font-size:.95rem;line-height:1.4}
 .letter-item .ld{font-weight:600;color:var(--amber)}
 #schoolDeadlines{font-weight:600}
+
+/* v9 – Tablet-Zentrale */
+[hidden]{display:none!important}
+.hub-relay #quickModel,.hub-relay #usagebar .budget,.hub-relay #usagebar .sess,.hub-relay #uTts{display:none!important}
+#hubStatus:empty{display:none}

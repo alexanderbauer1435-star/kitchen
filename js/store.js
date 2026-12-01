@@ -58,7 +58,9 @@ const DEFAULTS = {
   // Rezepte & Wochenplaner
   webFetch: true, foodPrefs: "", planPeople: 4, planBudget: "", planMaxMinutes: 40,
   // Schule
-  packReminder: true, packTime: "19:00"
+  packReminder: true, packTime: "19:00",
+  // Tablet-Zentrale
+  hubEnabled: false, hubClient: false, hubKey: "", hubTopic: "", pushPrivate: true
 };
 
 const store = {
@@ -87,6 +89,7 @@ function saveS() { store.set("settings", S); }
    Erkennt KIRA die Stimme (oder ist es das Handy einer Person), gilt deren Profil. */
 function baseProfile() { return S.profiles.find(p => p.id === S.activeProfile) || S.profiles[0]; }
 function profile() {
+  if (typeof hubRemoteMember !== "undefined" && hubRemoteMember) { const m = S.profiles.find(p => p.id === hubRemoteMember); if (m) return m; }
   const base = baseProfile();
   if (base.kid) return base;                       // Kinder-Sperre: nur mit PIN verlassen
   const sid = typeof speakerId === "function" ? speakerId() : null;

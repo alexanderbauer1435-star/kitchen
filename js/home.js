@@ -38,7 +38,8 @@ function homeTiles() {
     ["🎒", "Schule & Briefe", (() => { const d = openDeadlines(7); return d.length ? "⏰ " + dayName(d[0].d.date) + ": " + d[0].d.what : timetable.length ? "Stundenplan & Fristen" : "Stundenplan, Elternbriefe"; })(), () => openDrawer("school")],
     ["🗓", "Wochenplan", todayDish ? "Heute: " + todayDish : "Essen planen", () => openDrawer("plan")]
   ].concat(calReady() ? [["🔔", "Erinnerungen", rem ? rem + " geplant" : "Alarm hier am Tablet", () => openDrawer("remind")]] : [])
-   .concat([["🥫", "Vorrat", exp ? "⚠️ " + exp + " läuft bald ab" : pantry.length + " Sachen", () => openDrawer("pantry")]]);
+   .concat([["🥫", "Vorrat", exp ? "⚠️ " + exp + " läuft bald ab" : pantry.length + " Sachen", () => openDrawer("pantry")]])
+   .concat(hubIsClient() ? [["📢", "Durchsage", "In der Küche laut sagen", hubAnnounce]] : []);
 }
 const HOME_EXAMPLES = ["Was braucht Lena morgen?", "Merk dir: Max mag keine Pilze", "Was steht morgen an?", "Sag den Kindern, das Essen ist fertig", "Setz Milch auf die Einkaufsliste", "Ich will Kaiserschmarrn machen",
   "Trag Freitag um 15 Uhr Zahnarzt für Lena ein", "Timer 8 Minuten für die Eier", "Erinnere mich um 17 Uhr an den Elternabend", "Plan uns die Woche", "Spiel Ö3", "Wie wird das Wetter morgen?"];
