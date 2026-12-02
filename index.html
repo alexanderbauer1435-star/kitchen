@@ -387,6 +387,9 @@
       <summary>👂 Aktivierungswort</summary>
       <div class="toggle"><span>Auf „Hey Kira“ hören (ohne Knopfdruck)</span><input type="checkbox" id="sWake"></div>
       <div class="field"><label for="sWakeWord">Aktivierungswort</label><input id="sWakeWord" placeholder="Kira"></div>
+      <div class="field"><label for="sMicPause">Sprechpause abwarten (Mikrofon &amp; „Kira …“)</label>
+        <select id="sMicPause"><option value="auto">Automatisch – Kinder 4 s, Erwachsene kürzer</option><option value="1.5">Kurz (1,5 s)</option><option value="2.5">Mittel (2,5 s)</option><option value="4">Lang (4 s)</option><option value="6">Sehr lang (6 s)</option></select></div>
+      <div class="note">So lange wartet KIRA nach einer Pause, ob noch etwas kommt – Kinder brauchen oft etwas länger für ihren Satz. Zweimal aufs Mikrofon tippen schickt sofort ab.</div>
       <div class="field"><label for="sWakeEngine">Erkennung</label>
         <select id="sWakeEngine"><option value="google">Google-Spracherkennung (ohne Einrichtung)</option><option value="picovoice">Offline am Tablet – Picovoice ⚡ (empfohlen)</option></select></div>
       <div data-wake="google" class="note">Chrome hört dafür dauernd mit und startet die Erkennung nach jeder Pause neu. Auf Android ist dabei oft ein kurzer Signalton zu hören, und der Akku wird stärker beansprucht – das Tablet sollte am Strom hängen. Im Koch-Modus reichen „weiter“ und „zurück“ ohne Aktivierungswort.</div>
@@ -559,7 +562,7 @@
     </details>
 
     <div class="row"><button class="btn primary big" id="saveBtn">Speichern</button></div>
-    <div class="note center">KIRA · Kin Intelligence for Routines &amp; Assistance · v12</div>
+    <div class="note center">KIRA · Kin Intelligence for Routines &amp; Assistance · v13</div>
   </div>
 </div>
 

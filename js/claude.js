@@ -248,6 +248,7 @@ async function streamClaude(model, p, messages, h, o) {
       case "content_block_start": {
         const b = JSON.parse(JSON.stringify(ev.content_block));
         if (b.type === "text") { b.text = b.text || ""; delete b.citations; }
+        if (b.type === "thinking") { b.thinking = b.thinking || ""; b.signature = b.signature || ""; }
         blocks[ev.index] = b; json[ev.index] = "";
         break;
       }
@@ -256,6 +257,9 @@ async function streamClaude(model, p, messages, h, o) {
         if (d.type === "text_delta") { b.text += d.text; h.onText && h.onText(d.text); }
         else if (d.type === "input_json_delta") json[ev.index] += d.partial_json;
         else if (d.type === "citations_delta") (b.citations = b.citations || []).push(d.citation);
+        else if (d.type === "thinking_delta") b.thinking += d.thinking || "";       // neuere Modelle denken von sich aus mit –
+        else if (d.type === "signature_delta") b.signature += d.signature || "";    // Denk-Blöcke müssen unverändert zurück
+
         break;
       }
       case "content_block_stop": {
@@ -282,7 +286,9 @@ async function streamClaude(model, p, messages, h, o) {
       if (data) handle(JSON.parse(data));
     }
   }
-  return { content: blocks.filter(Boolean), stop_reason: msg.stop_reason, usage: msg.usage };
+  // Unvollständige Denk-Blöcke (ohne Inhalt und Signatur) würde die API beim Weiterreichen ablehnen
+  const content = blocks.filter(b => b && !(b.type === "thinking" && !b.thinking && !b.signature));
+  return { content, stop_reason: msg.stop_reason, usage: msg.usage };
 }
 
 /* ---------------- Gesprächsablauf ---------------- */

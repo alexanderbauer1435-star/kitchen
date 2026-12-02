@@ -52,6 +52,17 @@ function setSttFallback(to) { store.set("sttFallback", { from: S.lang, to }); mi
    Mikrofon belegt (Aktivierungswort, Picovoice, Stimm-Abgriff) – Android
    erlaubt nur eine Aufnahme gleichzeitig. */
 let rec = null, recWatchdog = null, recStartGuard = null, micPending = false, micUserStop = false, micDiscard = false, micFailCount = 0;
+/* Sprechpause abwarten: Kinder brauchen länger, um ihre Gedanken zu Ende zu sagen.
+   Android beendet die Erkennung schon nach kurzer Stille → KIRA hört dann einfach weiter zu. */
+let micCarry = null;
+function micPauseMs() {
+  const v = S.micPause || "auto";
+  if (v !== "auto" && Number(v) > 0) return Math.round(Number(v) * 1000);
+  const p = profile(), sp = typeof speakerInfo === "function" ? speakerInfo() : null;
+  const kidNow = (p && p.kid) || (typeof kidMode !== "undefined" && kidMode) || (sp && sp.known && (memberById(sp.id) || {}).kid);
+  if (kidNow) return 4000;
+  return typeof kidMembers === "function" && kidMembers().length ? 2500 : 1500;
+}
 
 async function releaseMic() {
   const waits = [];
@@ -79,20 +90,24 @@ async function startListening(sink) {
   await releaseMic();
   if (!micPending || micUserStop) { micPending = false; updateMic(); setStatus("Gestoppt."); setTimeout(wakeStart, 500); return; }
   if (Date.now() - vidTurnTs > 4000) vidMarkTurn();
+  micCarry = null;
   runRecognition(sttLang(), 0, sink);
 }
 
-function runRecognition(lang, attempt, sink) {
+function runRecognition(lang, attempt, sink, carry) {
   const r = new SR(); rec = r;
   r.lang = lang; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
-  let finalText = "", interim = "", lastErr = null, started = false, heard = false;
+  let finalText = "", interim = "", lastErr = null, started = false, heard = false, lastSpeech = 0, waitTimer = null;
+  const spoke = () => { lastSpeech = Date.now(); clearTimeout(waitTimer); };
   r.onstart = () => {
     if (rec !== r) return;
     started = true; micPending = false; listening = true; updateMic();
-    setStatus("🎤 Ich höre zu …"); radioDuck("listen", true); micLog("hört zu (" + lang + ")");
+    setStatus(carry ? "🎤 Sprich ruhig weiter …" : "🎤 Ich höre zu …"); radioDuck("listen", true); micLog("hört zu (" + lang + ")" + (carry ? " – weiter" : ""));
+    // Folgesitzung: kommt nichts mehr innerhalb der Sprechpause, ist der Satz fertig
+    if (carry) waitTimer = setTimeout(() => { if (rec === r && !lastSpeech) { micLog("Sprechpause vorbei"); try { r.abort(); } catch (e) {} setTimeout(() => { if (rec === r) r.onend(); }, 700); } }, Math.max(600, carry.until - Date.now()));
   };
   r.onaudiostart = () => micLog("Ton kommt an");
-  r.onspeechstart = () => { heard = true; micLog("Sprache erkannt"); };
+  r.onspeechstart = () => { heard = true; spoke(); micLog("Sprache erkannt"); };
   r.onresult = e => {
     let fin = "", inter = "";
     for (let i = 0; i < e.results.length; i++) {
@@ -101,18 +116,29 @@ function runRecognition(lang, attempt, sink) {
     }
     if (fin) finalText = mergeTranscript(finalText, fin);
     interim = inter.trim();
-    if (finalText || interim) heard = true;
-    const shown = mergeTranscript(finalText, interim);
+    if (finalText || interim) { heard = true; spoke(); }
+    const shown = mergeTranscript(carry ? carry.text : "", mergeTranscript(finalText, interim));
     setPartial(shown); if (sink && sink.onPartial) sink.onPartial(shown);
   };
   r.onnomatch = () => { if (!lastErr) lastErr = "no-match"; micLog("nicht verstanden"); };
   r.onerror = e => { lastErr = e.error; micLog("Fehler: " + e.error + (e.message ? " (" + e.message + ")" : "")); };
   r.onend = () => {
     if (rec !== r) return;
-    clearTimeout(recWatchdog); clearTimeout(recStartGuard);
+    clearTimeout(recWatchdog); clearTimeout(recStartGuard); clearTimeout(waitTimer);
     rec = null; listening = false; radioDuck("listen", false);
-    const text = mergeTranscript(finalText, interim).trim();     // ohne Endergebnis zählt das letzte Zwischenergebnis
-    micLog("Ende" + (text ? ": „" + text + "“" : lastErr ? " (" + lastErr + ")" : ""));
+    const own = mergeTranscript(finalText, interim).trim();      // ohne Endergebnis zählt das letzte Zwischenergebnis
+    const text = carry ? mergeTranscript(carry.text, own).trim() : own;
+    micLog("Ende" + (own ? ": „" + own + "“" : lastErr ? " (" + lastErr + ")" : ""));
+    // Neue Worte gehört und nicht selbst beendet → kurz weiter zuhören, ob noch etwas kommt
+    if (own && !sink && !micUserStop && !micDiscard && (carry ? carry.n : 0) < 8 && lastErr !== "not-allowed") {
+      const pause = micPauseMs();
+      micCarry = { text, n: (carry ? carry.n : 0) + 1, until: (lastSpeech || Date.now()) + pause };
+      micPending = true; updateMic(); setPartial(text + " …"); setStatus("🎤 Sprich ruhig weiter …");
+      const c = micCarry;
+      setTimeout(() => { if (micCarry === c && micPending && !micUserStop && !micDiscard) runRecognition(lang, 0, null, c); }, IS_ANDROID ? 150 : 50);
+      return;
+    }
+    micCarry = null;
     if (!text && !micUserStop && !micDiscard) {
       // Sprache vom Gerät nicht unterstützt → Deutsch (Deutschland)
       if (lastErr === "language-not-supported" && lang !== "de-DE" && attempt < 2) {
@@ -152,6 +178,10 @@ function runRecognition(lang, attempt, sink) {
 function stopListening() {
   if (!rec && !micPending) return;
   micUserStop = true;
+  if (micPending && !rec && micCarry) {                         // zwischen zwei Sitzungen: das Gesagte gilt
+    const t = micCarry.text; micCarry = null; micPending = false; updateMic(); setPartial("");
+    setTimeout(wakeStart, 500); micFailCount = 0; routeVoice(t); return;
+  }
   if (micPending && !rec) { micPending = false; updateMic(); setStatus("Gestoppt."); return; }
   if (rec) { try { rec.stop(); } catch (e) {} const r = rec; setTimeout(() => { if (rec === r) r.onend(); }, 2500); }
 }
@@ -159,7 +189,7 @@ function stopListening() {
 function abortListening() {
   if (!rec && !micPending) return;
   micDiscard = true; micUserStop = true;
-  if (micPending && !rec) { micPending = false; updateMic(); return; }
+  if (micPending && !rec) { micPending = false; micCarry = null; updateMic(); return; }
   if (rec) { try { rec.abort(); } catch (e) {} const r = rec; setTimeout(() => { if (rec === r) r.onend(); }, 1500); }
 }
 
@@ -248,6 +278,10 @@ async function micDiagnose() {
 
 /* ---------------- Aktivierungswort („Hey Kira“) ---------------- */
 let wakeRec = null, wakeCapture = null, wakeErrors = 0, wakeBlockedUntil = 0, wakeFatal = false, wakeAborts = 0;
+/* Selbstheilung: Android meldet das Ende einer Sitzung manchmal nie (dann hängt das Aktivierungswort,
+   bis man es aus- und einschaltet) oder lehnt einmalig ab („service-not-allowed“). */
+const WAKE_WATCH = { startMs: 6000, idleAndroid: 15000, idleDesktop: 75000, denyMs: 2500 };
+let wakeOkEver = false, wakeDenied = 0, wakeHangs = 0, wakeFatalAuto = 0;
 
 function wakeVariants() {
   const w = norm(S.wakeWord || "Kira");
@@ -280,7 +314,12 @@ function wakeStart() {
   // Android beendet jede Sitzung nach einem Satz und liefert bei „continuous“ doppelte Ergebnisse – daher dort Einzelsätze
   r.lang = sttLang(); r.continuous = !IS_ANDROID; r.interimResults = true; r.maxAlternatives = 1;
   let err = null, handled = "", lastInterim = "";
+  r._alive = Date.now();
+  const alive = () => { r._alive = Date.now(); };
+  r.onstart = () => { r._ok = true; wakeOkEver = true; wakeDenied = 0; alive(); };
+  r.onaudiostart = r.onsoundstart = r.onspeechstart = alive;
   r.onresult = e => {
+    alive();
     let fin = "", inter = "";
     for (let i = 0; i < e.results.length; i++) {
       const x = e.results[i];
@@ -296,16 +335,23 @@ function wakeStart() {
     lastInterim = inter.trim();
     if (lastInterim) onWakeInterim(lastInterim);
   };
-  r.onerror = e => { err = e.error; };
+  r.onerror = e => { err = e.error; alive(); };
   r.onend = () => {
     (r._waiters || []).forEach(f => f());
     if (wakeRec === r) wakeRec = null;
     if (r._stopped) { renderWake(); return; }
+    if (r._ok && (!err || err === "no-speech")) wakeHangs = 0;
     // Android liefert manchmal kein Endergebnis – dann zählt das letzte Zwischenergebnis
     if (!handled && lastInterim && !err) onWakeFinal(lastInterim);
     if (vidTapConflict(err)) err = null;
     if (err === "not-allowed" || err === "service-not-allowed") {
-      wakeFatal = true; renderWake(); micLog("Aktivierungswort: " + err);
+      // Hat es schon funktioniert, ist das meist ein vorübergehendes Nein von Android → kurz warten, weiter
+      if (wakeOkEver && ++wakeDenied <= 4) {
+        micLog("Aktivierungswort: " + err + " – kurz warten (" + wakeDenied + ")");
+        wakeBlockedUntil = Date.now() + WAKE_WATCH.denyMs * wakeDenied; renderWake();
+        setTimeout(wakeStart, WAKE_WATCH.denyMs * wakeDenied + 50); return;
+      }
+      wakeFatal = true; wakeFatalAuto = Date.now(); renderWake(); micLog("Aktivierungswort: " + err);
       if (!rec && !micPending) setStatus("👂 " + micProblemText(err)[0] + " Aktivierungswort pausiert – Mikrofon-Knopf geht trotzdem.");
       return;
     }
@@ -348,15 +394,36 @@ function renderWake() {
   b.classList.toggle("hearing", !!wakeRec || !!(pv && pv.subscribed));
   b.title = S.wakeEnabled ? (wakeFatal ? "Aktivierungswort: Mikrofon blockiert" : "Aktivierungswort aktiv – tippen zum Ausschalten") : "Aktivierungswort aus – tippen zum Einschalten";
 }
-setInterval(() => { if (!wakeRec || (pvWanted() && !recipeIsOpen())) wakeStart(); }, 1000);
+/* Wächter: hängende Sitzung abbrechen und neu starten; vorübergehende Sperre nach einer Minute erneut versuchen */
+let speakIdle = 0;
+function wakeWatch() {
+  // Vorlesen hängt (nichts spielt mehr, „speaking“ bleibt gesetzt) → Mikrofon freigeben
+  const playing = (currentAudio && !currentAudio.paused) || ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending));
+  speakIdle = speaking && !playing && !busy ? speakIdle + 1 : 0;
+  if (speakIdle > 20) { micLog("Vorlesen hing – gebe Mikrofon frei"); speakIdle = 0; stopSpeaking(); }
+  const r = wakeRec;
+  if (r) {
+    const idle = Date.now() - (r._alive || 0), limit = !r._ok ? WAKE_WATCH.startMs : IS_ANDROID ? WAKE_WATCH.idleAndroid : WAKE_WATCH.idleDesktop;
+    if (idle > limit) {
+      micLog("Aktivierungswort hing (" + Math.round(idle / 1000) + " s ohne Lebenszeichen) – starte neu");
+      wakeRec = null; r._stopped = true; r.onresult = null;
+      (r._waiters || []).forEach(f => f()); r._waiters = [];
+      try { r.abort(); } catch (e) {}
+      wakeHangs++; wakeBlockedUntil = Date.now() + (wakeHangs > 3 ? 4000 : 500);
+      renderWake();
+    }
+  }
+  if (wakeFatal && wakeOkEver && S.wakeEnabled && Date.now() - wakeFatalAuto > 60000) { wakeFatalAuto = Date.now(); wakeFatal = false; wakeDenied = 0; micLog("Aktivierungswort: neuer Versuch"); }
+}
+setInterval(() => { wakeWatch(); if (!wakeRec || (pvWanted() && !recipeIsOpen())) wakeStart(); }, 1000);
 document.addEventListener("visibilitychange", () => { if (document.hidden) wakePause(); });
 
 function onWakeInterim(t) {
-  if (wakeCapture) { setPartial((wakeCapture.parts.join(" ") + " " + t).trim()); return; }
+  if (wakeCapture) { setPartial((wakeCapture.parts.join(" ") + " " + t).trim()); if (wakeCapture.parts.length) armCapture(micPauseMs()); return; }
   if (t.trim().split(/\s+/).some(isWakeWord)) { setPartial("👂 …"); }
 }
 function onWakeFinal(t) {
-  if (wakeCapture) { wakeCapture.parts.push(t.trim()); armCapture(1300); setPartial(wakeCapture.parts.join(" ")); return; }
+  if (wakeCapture) { wakeCapture.parts.push(t.trim()); armCapture(micPauseMs()); setPartial(wakeCapture.parts.join(" ")); return; }
 
   // Im Koch-Modus: kurze Befehle ohne Aktivierungswort
   if (recipeIsOpen() && t.trim().split(/\s+/).length <= 5 && recipeCommand(t)) { activity(); return; }
@@ -369,7 +436,7 @@ function onWakeFinal(t) {
   let rest = words.slice(idx + 1).join(" ").replace(/^[,.!?\s]+/, "");
   if (!rest && idx >= 2) rest = words.slice(0, idx).join(" ").replace(/^(hey|hallo|ok|okay)\s+/i, "");   // „Guten Morgen, Kira“
   wakeCapture = { parts: rest ? [rest] : [], timer: null }; updateMic();
-  if (rest && rest.split(/\s+/).length >= 2) { armCapture(1300); setPartial(rest); }
+  if (rest && rest.split(/\s+/).length >= 2) { armCapture(micPauseMs()); setPartial(rest); }
   else { ackBeep(); setPartial("Ja? …"); setStatus("👂 Ich höre …"); armCapture(7000); }
 }
 function armCapture(ms) {
@@ -592,8 +659,12 @@ async function playBlob(blob, my) {
   const src = URL.createObjectURL(blob);
   const a = new Audio(src); currentAudio = a;
   try {
-    await a.play();
-    await new Promise(res => { a.onended = res; a.onerror = res; a.onpause = res; });
+    // Android: play() oder „ended“ bleiben manchmal aus → Zeitgrenze, sonst wartet das Mikrofon ewig
+    await Promise.race([a.play(), new Promise((_, rej) => setTimeout(() => rej(new Error("play-timeout")), 8000))]);
+    await new Promise(res => {
+      a.onended = res; a.onerror = res; a.onpause = res;
+      setTimeout(res, (isFinite(a.duration) && a.duration > 0 ? a.duration * 1000 / (a.playbackRate || 1) : 45000) + 4000);
+    });
   } catch (e) {} finally { URL.revokeObjectURL(src); if (currentAudio === a) currentAudio = null; }
 }
 function stopSpeaking() {
