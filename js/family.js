@@ -68,8 +68,9 @@ function slug(s) { return norm(s).replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-
 function memberTopic(m) { return S.ntfyTopic ? S.ntfyTopic + "-" + slug(m.name) : ""; }
 function ntfyBase() { return (S.ntfyServer || "https://ntfy.sh").replace(/\/+$/, ""); }
 const ntfySent = new Set();
-async function ntfyPublish(topic, message, title, nid) {
-  const r = await fetch(ntfyBase() + "/", { method: "POST", body: JSON.stringify({ topic, message, title: title || "KIRA", tags: ["pushpin", "kira", "nid-" + (nid || "x")], priority: 4 }) });
+async function ntfyPublish(topic, message, title, nid, o) {
+  o = o || {};
+  const r = await fetch(ntfyBase() + "/", { method: "POST", body: JSON.stringify({ topic, message, title: title || "KIRA", tags: (o.tags || ["pushpin"]).concat(["kira", "nid-" + (nid || "x")]), priority: o.priority || 4 }) });
   if (!r.ok) throw new Error("ntfy HTTP " + r.status);
   const j = await r.json().catch(() => ({})); if (j.id) ntfySent.add(j.id);
   return j;

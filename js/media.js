@@ -137,21 +137,24 @@ async function toolDraw(input, remote) {
     prog.append(el("h3", null, "🎨 Ich male " + (coloring ? "ein Ausmalbild" : "ein Bild") + " …"), bar);
     addEl(prog);
   }
-  let chars = 0;
-  const h = { onText: d => { chars += d.length; if (prog) prog.querySelector(".draw-prog i").style.width = Math.min(96, Math.round(chars / 90)) + "%"; } };
-  let data;
-  try {
-    data = await streamClaude(model, p, [{ role: "user", content: [{ type: "text", text: "Zeichne: " + subject }] }], h,
-      { system: drawSystem(coloring), noTools: true, maxTokens: 9000 });
-  } catch (e) { if (prog) prog.remove(); return { fehler: "Malen hat nicht geklappt: " + e.message }; }
-  const us = data.usage || {}, tally = { in: us.input_tokens || 0, out: us.output_tokens || 0, cr: us.cache_read_input_tokens || 0, cw: us.cache_creation_input_tokens || 0, searches: 0 };
-  recordUsage(p.id, tally, costOf(model, tally)); renderUsage();
-  const svg = svgSanitize(data.content.filter(b => b.type === "text").map(b => b.text).join(""));
+  let svg;
+  try { svg = await drawSvgFor(p, model, subject, coloring, pct => { if (prog) prog.querySelector(".draw-prog i").style.width = pct + "%"; }); }
+  catch (e) { if (prog) prog.remove(); return { fehler: "Malen hat nicht geklappt: " + e.message }; }
   if (prog) prog.remove();
   if (!svg) return { fehler: "Das Bild ist mir nicht gelungen – bitte nochmal versuchen." };
   const att = { type: "svg", title, svg, coloring, by: p.id };
   if (!remote) mediaRender(att);
   return Object.assign({ gemalt: true, ausmalbild: coloring, hinweis: "Das Bild ist am Bildschirm zu sehen" + (coloring ? " – das Kind kann es antippen und ausmalen oder ausdrucken" : "") + ". Sag nur kurz etwas dazu." }, remote ? { _att: att } : {});
+}
+/* SVG von Claude malen lassen (Kosten bei der Person verbucht) – auch für den Adventkalender */
+async function drawSvgFor(p, model, subject, coloring, onPct) {
+  let chars = 0;
+  const data = await streamClaude(model, p, [{ role: "user", content: [{ type: "text", text: "Zeichne: " + subject }] }],
+    { onText: d => { chars += d.length; if (onPct) onPct(Math.min(96, Math.round(chars / 90))); } },
+    { system: drawSystem(coloring), noTools: true, maxTokens: 9000 });
+  const us = data.usage || {}, tally = { in: us.input_tokens || 0, out: us.output_tokens || 0, cr: us.cache_read_input_tokens || 0, cw: us.cache_creation_input_tokens || 0, searches: 0 };
+  recordUsage(p.id, tally, costOf(model, tally)); renderUsage();
+  return svgSanitize(data.content.filter(b => b.type === "text").map(b => b.text).join(""));
 }
 function drawingKeep(att) {
   const d = { id: shopId(), title: att.title, svg: att.svg, orig: att.svg, coloring: !!att.coloring, by: att.by || "", ts: Date.now() };
@@ -400,6 +403,7 @@ function videoCommand(text) {
 function videoTeardown() {
   try { if (ytPlayer) ytPlayer.destroy(); } catch (e) {}
   ytPlayer = null; videoQueue = []; videoDuckSet.clear(); videoDucked = false; videoUserPaused = false;
+  if (typeof freezeTimer !== "undefined") clearTimeout(freezeTimer);
   setTimeout(() => { renderWake(); wakeStart(); }, 300);
 }
 /* Während KIRA zuhört oder spricht, pausiert das Video kurz */

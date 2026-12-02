@@ -20,7 +20,7 @@ const FIELDS = {   // Eingabefeld-ID → Einstellung
 const CHECKS = { sWeb: "webSearch", sConvo: "convo", sKeepAwake: "keepAwake", sTts: "tts", sWake: "wakeEnabled", sNight: "nightDim",
   sBigView: "bigView", sSplit: "splitView", sLocal: "localCommands", sMotion: "motion",
   sBriefing: "briefing", sBriefMotion: "briefingWaitMotion", sBriefNews: "briefingNews", sSrvClaude: "serverClaude", sSrvSync: "serverSync",
-  sHubEnabled: "hubEnabled", sPushPrivate: "pushPrivate", sKidsSongs: "kidsSongListOnly", sNightSleep: "nightSleep",
+  sHubEnabled: "hubEnabled", sPushPrivate: "pushPrivate", sKidsSongs: "kidsSongListOnly", sNightSleep: "nightSleep", sParentNotes: "parentNotes",
   sVoiceId: "voiceId", sVoiceTap: "voiceTap", sNtfyListen: "ntfyListen", sNotesAnnounce: "notesAnnounce", sCalEnabled: "calEnabled", sWebFetch: "webFetch" };
 const NUMERIC = new Set(["rate", "idleMinutes", "photoSeconds", "nightFrom", "nightTo", "budget", "sleepMinutes", "voiceTrust", "pvSensitivity", "planPeople", "planMaxMinutes"]);
 let draftProfiles = null, draftPvKeyword = null;
@@ -42,7 +42,8 @@ async function openSettings() {
   $("originHint").textContent = location.origin;
   draftProfiles = JSON.parse(JSON.stringify(S.profiles));
   draftPvKeyword = null;
-  renderProfilesEditor(); fillRoleMembers(); showWakeFields(); showRoleFields(); renderPvStatus(); renderMemory(); fillMemoryAbout(); renderHubStatus(); renderSongs(); renderAwake();
+  renderProfilesEditor(); fillRoleMembers(); showWakeFields(); showRoleFields(); renderPvStatus(); renderMemory(); fillMemoryAbout(); renderHubStatus(); renderSongs(); renderAwake(); renderParentLog();
+  $("notifPerm").hidden = !("Notification" in window) || Notification.permission === "granted";
   $("hubRow").hidden = S.deviceRole === "phone"; $("annBtn").hidden = !hubIsClient(); $("hubReset").hidden = !hubIsHub();
   $("sVoiceTrust").value = String(S.voiceTrust); $("sPvSens").value = String(S.pvSensitivity);
   $("voiceIdNote").textContent = (S.voiceTapBroken || IS_ANDROID) ? "Hinweis: Auf Android teilt sich das Mikrofon nicht mit der Google-Spracherkennung. Die Stimme wird daher am Aktivierungswort erkannt – dafür das Offline-Aktivierungswort (Picovoice) einrichten. Ohne erkennt KIRA niemanden automatisch und fragt nach, wenn es wichtig ist." : "";
@@ -304,6 +305,12 @@ $("addProfile").addEventListener("click", () => { draftProfiles.push(newMember(f
 $("addKid").addEventListener("click", () => { draftProfiles.push(newMember(true)); renderProfilesEditor(); });
 $("voiceTestBtn").addEventListener("click", () => testVoiceId());
 $("annBtn").addEventListener("click", () => hubAnnounce());
+$("sosTest").addEventListener("click", async () => {
+  const n = await notifyParents("🔔 Test von KIRA", "So sieht es aus, wenn ein Kind „Kira, hol Mama“ sagt.", "call");
+  infoDialog(n ? "Test geschickt" : "Niemand erreichbar", [n ? "Kam die Benachrichtigung an euren Handys an? Wenn nicht: ntfy-App installieren und den Kanal abonnieren, oder KIRA am Handy über den QR-Code einrichten." : "Es ist weder die Tablet-Zentrale noch ein Push-Kanal (ntfy) eingerichtet. Siehe „Handys & Pinnwand“."]);
+});
+$("notifPerm").addEventListener("click", async () => { try { await Notification.requestPermission(); } catch (e) {} $("notifPerm").hidden = Notification.permission === "granted"; });
+$("wishParents").addEventListener("click", () => { closeSettings(); wishesOpen(); });
 $("songAddBtn").addEventListener("click", () => {
   const vid = ytId($("songUrl").value);
   if (!vid) { infoDialog("Kein YouTube-Link", ["Bitte einen Link wie https://youtu.be/… oder https://www.youtube.com/watch?v=… einfügen."]); return; }

@@ -14,19 +14,22 @@ function homeTiles() {
   const openShop = shop.filter(i => !i.done).length;
   const exp = pantryExpiring(2).length;
   const todayDish = plan[todayIso()];
-  if (p.kid) return [
-    ["📚", "Hausaufgaben", "Ich helfe beim Verstehen", () => setKidMode("homework"), true],
+  const adv = adventToday(), advTile = adv && adv <= 24 ? [["🎄", "Adventkalender", "Türchen " + adv + " wartet!", () => adventOpen(), true]] : [];
+  if (p.kid) return advTile.concat([
+    ["📚", "Hausaufgaben", "Ich helfe beim Verstehen", () => setKidMode("homework"), !advTile.length],
     ["❓", "Quiz", "Wer weiß die Antwort?", () => setKidMode("quiz")],
     ["🌙", "Geschichte", "Zum Einschlafen", () => setKidMode("story")],
     ["🌤", "Wetter", "Was ziehe ich an?", () => routeInput("Wie ist das Wetter?")],
     ["⏲", "Timer", openTimers ? openTimers + " läuft" : "Zähneputzen, Spielen …", timerPicker],
     ["🖍️", "Ausmalen", drawings.length ? drawings.length + " Bilder" : "KIRA malt dir ein Bild", galleryOpen],
     ["🎵", "Lieder", songs.length ? songs.length + " Lieder" : "Lieblingslieder", songsOpen],
+    ["🎁", "Wunschzettel", wishesOf(p.id).length ? wishesOf(p.id).length + " Wünsche" : "Was wünschst du dir?", () => wishesOpen(memberById(p.id) || p)],
+    ["💃", "Stopptanz", "Wenn die Musik stoppt: einfrieren!", freezeStart],
     ["📻", "Radio", radioNow ? radioNow.name + " läuft" : "Musik an", radioPicker]
-  ].concat(openNotes().length ? [["📌", "Pinnwand", "Nachrichten lesen", () => routeInput("Was steht auf der Pinnwand?")]] : []);
+  ]).concat(openNotes().length ? [["📌", "Pinnwand", "Nachrichten lesen", () => routeInput("Was steht auf der Pinnwand?")]] : []);
   const on = openNotes(), rem = reminders.filter(r => !r.fired).length;
   const calToday = calReady() ? calOn(todayIso()) : [];
-  return [
+  return advTile.map(t => [t[0], t[1], "Für die Kinder: Türchen " + adv, t[3]]).concat([
     ["☀️", "Tagesüberblick", "Termine, Wetter, Essen, Pinnwand", () => runBriefing("manual"), true],
     calReady()
       ? ["📅", "Termine", calToday.length ? "Heute: " + calToday[0].title + (calToday.length > 1 ? " +" + (calToday.length - 1) : "") : "Familienkalender", () => routeInput("Welche Termine haben wir heute?")]
@@ -38,15 +41,16 @@ function homeTiles() {
     ["🌤", "Wetter", dashWeather.data ? Math.round(dashWeather.data.current.temperature_2m) + "° · " + wmo(dashWeather.data.current.weather_code)[1] : "Heute & die nächsten Tage", () => routeInput("Wie ist das Wetter?")],
     ["📻", "Radio", radioNow ? radioNow.name + " läuft" : "Ö3, FM4, Ö1 …", radioPicker],
     ["🎵", "Lieder & Bilder", songs.length + " Lieder · " + drawings.length + " Bilder", songsOpen],
+    ["🎁", "Wunschzettel", wishes.length ? wishes.length + " Wünsche · " + wishes.filter(w => w.got).length + " besorgt" : "Die Wünsche der Kinder", () => wishesOpen()],
     ["🎒", "Schule & Briefe", (() => { const d = openDeadlines(7); return d.length ? "⏰ " + dayName(d[0].d.date) + ": " + d[0].d.what : timetable.length ? "Stundenplan & Fristen" : "Stundenplan, Elternbriefe"; })(), () => openDrawer("school")],
     ["🗓", "Wochenplan", todayDish ? "Heute: " + todayDish : "Essen planen", () => openDrawer("plan")]
   ].concat(calReady() ? [["🔔", "Erinnerungen", rem ? rem + " geplant" : "Alarm hier am Tablet", () => openDrawer("remind")]] : [])
    .concat([["🥫", "Vorrat", exp ? "⚠️ " + exp + " läuft bald ab" : pantry.length + " Sachen", () => openDrawer("pantry")]])
-   .concat(hubIsClient() ? [["📢", "Durchsage", "In der Küche laut sagen", hubAnnounce]] : []);
+   .concat(hubIsClient() ? [["📢", "Durchsage", "In der Küche laut sagen", hubAnnounce]] : []));
 }
 const HOME_EXAMPLES = ["Was braucht Lena morgen?", "Merk dir: Max mag keine Pilze", "Was steht morgen an?", "Sag den Kindern, das Essen ist fertig", "Setz Milch auf die Einkaufsliste", "Ich will Kaiserschmarrn machen",
   "Trag Freitag um 15 Uhr Zahnarzt für Lena ein", "Timer 8 Minuten für die Eier", "Erinnere mich um 17 Uhr an den Elternabend", "Plan uns die Woche", "Spiel Ö3", "Wie wird das Wetter morgen?"];
-const KID_EXAMPLES = ["Mal mir ein Ausmalbild von einem Einhorn", "Zeig mir ein Bild von einem Pinguin", "Warum ist der Himmel blau?", "Spiel das Lied vom Wunschknopf"];
+const KID_EXAMPLES = ["Mach mein Türchen auf", "Wie oft noch schlafen bis Weihnachten?", "Ich wünsche mir ein Fahrrad", "Mal mir ein Ausmalbild von einem Einhorn", "Zeig mir ein Bild von einem Pinguin", "Spiel das Lied vom Wunschknopf", "Kira, hol Mama"];
 
 function showHome() {
   const g = newGroup(); g.classList.add("home"); document.body.classList.add("at-home");

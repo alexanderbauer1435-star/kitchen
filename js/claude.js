@@ -106,7 +106,7 @@ const T_PANTRY = { name: "pantry",
 
 let webSearchDisabled = false, webFetchDisabled = false, webFetchBeta = "web-fetch-2025-09-10", turnHasUrl = false;
 function buildTools(p) {
-  const t = [T_WEATHER, T_TIMER, T_REMINDER, T_WEBSITE, T_SHOP, T_RECIPE, T_BOOK, T_PLAN, T_PANTRY, T_RADIO, T_MESSAGE, T_NOTES, T_MEMORY, T_TIMETABLE, T_LETTER, T_PICTURE, T_DRAW, videoTool()];
+  const t = [T_WEATHER, T_TIMER, T_REMINDER, T_WEBSITE, T_SHOP, T_RECIPE, T_BOOK, T_PLAN, T_PANTRY, T_RADIO, T_MESSAGE, T_NOTES, T_MEMORY, T_TIMETABLE, T_LETTER, T_PICTURE, T_DRAW, videoTool()].concat(kidsTools());
   if (calReady()) t.push(T_CAL);
   if (members().length) t.push(T_SPEAKER);
   if (p.ha && haReady()) t.push(T_HA_FIND, T_HA_CTRL);
@@ -147,6 +147,7 @@ async function runTool(name, input, remote) {
     case "show_picture": return toolPicture(input, remote);
     case "draw": return toolDraw(input, remote);
     case "video": return toolVideo(input, remote);
+    case "emergency": case "call_parent": case "tell_parents": case "wishlist": case "advent_calendar": case "countdown": return kidsRunTool(name, input, remote);
   }
   return { fehler: "Unbekanntes Werkzeug" };
 }
@@ -155,7 +156,8 @@ const TOOL_STATUS = { get_weather: "Hole das Wetter …", timer: "Stelle den Tim
   smarthome_find: "Suche Geräte …", smarthome_control: "Schalte …", radio: "Stelle das Radio ein …", pantry: "Schaue in den Vorrat …",
   calendar: "Schaue in den Familienkalender …", family_message: "Hänge die Nachricht an die Pinnwand …", pinboard: "Schaue auf die Pinnwand …", set_speaker: "Merke mir, wer spricht …",
   memory: "Schaue ins Familiengedächtnis …", timetable: "Schaue in den Stundenplan …", letter: "Lege den Brief ab und trage Fristen ein …",
-  show_picture: "Suche Bilder …", draw: "🎨 Ich male …", video: "Starte das Lied …" };
+  show_picture: "Suche Bilder …", draw: "🎨 Ich male …", video: "Starte das Lied …",
+  emergency: "🚨 Hole Hilfe …", call_parent: "Gebe Bescheid …", tell_parents: "…", wishlist: "Schreibe auf den Wunschzettel …", advent_calendar: "Öffne den Adventkalender …", countdown: "Zähle die Tage …" };
 
 /* System-Prompt: bleibt innerhalb eines Tages gleich → wird zwischengespeichert (Prompt Caching).
    Uhrzeit, Koch-Schritt usw. kommen pro Frage als Kontext in die Nachricht. */
@@ -193,7 +195,8 @@ Werkzeuge:
   s += "\n- „Merk dir …“ / „Vergiss …“ / „Was weißt du über …“: memory. Stundenplan, feste Wochentermine, „Was braucht … morgen?“: timetable. Fotos von Briefen: letter save.";
   s += memoryPromptBlock(p) + timetablePromptBlock();
   s += "\nHaushalt: " + (S.planPeople || 4) + " Personen" + (S.planMaxMinutes ? ", werktags max. " + S.planMaxMinutes + " Minuten Kochzeit" : "") + (S.planBudget ? ", Essensbudget ca. " + S.planBudget + " € pro Woche" : "") + ".";
-  if (p.kid) s += "\n\n" + (p.prompt || KID_PROMPT);
+  if (p.kid) s += "\n\n" + (p.prompt || KID_PROMPT) + "\n\n" + KID_RULES;
+  else if (p.household) s += "\n\n" + HOUSE_RULES;
   else if (p.prompt) s += "\n\nZusätzliche Anweisungen für dieses Profil: " + p.prompt;
   if (kidMode && KID_MODES[kidMode] && !p.remote) s += "\n\n" + KID_MODES[kidMode].prompt;
   return s;
@@ -294,6 +297,7 @@ async function routeInput(text) {
   activity(); dashClose();
   if (recipe && text.trim().split(/\s+/).length <= 6 && recipeCommand(text)) { newGroup(); add("user", text); return; }
   const n = norm(text);
+  if (sosLocal(text)) return;                                  // Notfall & „hol Mama“ – immer sofort
   if (videoCommand(text)) { newGroup(); add("user", text); return; }
   if (/^(stopp?|stop|ruhe|sei still|halt|aus|mach aus|danke das wars|danke das ist alles)$/.test(n)) {
     const wasSpeaking = speaking; stopSpeaking(); stopAlarm();
@@ -303,6 +307,7 @@ async function routeInput(text) {
   // „Ich bin Lena“ / „Hier ist Papa, …“ – merkt sich den Sprecher
   if (members().length) { const intro = vidHandleIntro(text); if (intro) { if (intro.handled) return; text = intro.rest; } }
   if (!busy) {
+    try { if (kidsLocal(text)) return; } catch (e) { console.warn(e); }
     try { if (songLocal(text)) return; } catch (e) { console.warn(e); }
     try { if (await tryLocalCommand(text)) return; } catch (e) { console.warn(e); }
   }

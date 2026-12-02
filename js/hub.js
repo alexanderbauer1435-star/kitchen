@@ -232,6 +232,11 @@ async function hubOnHub(o) {
     await hubSend("c", { t: "answer", rid: o.rid, to: o.dev, text: res.text, att: res.atts, err });
     return;
   }
+  if (o.t === "alert") {                                   // Notfall/„hol Mama“ von einem Handy
+    alertShow(Object.assign({}, o, { to: [] }));
+    await hubSend("c", Object.assign({}, o, { from: o.dev }));
+    return;
+  }
   if (o.t === "say") {                                     // Durchsage vom Handy in der Küche
     const from = (memberById(o.member) || {}).name || "Handy";
     newGroup(); add("system", "📢 Durchsage von " + from + ": „" + o.text + "“");
@@ -296,6 +301,7 @@ async function hubHello() {
 }
 function hubOnClient(o) {
   if (o.t === "acked") { if (o.to === hubDev) hubAcked(o.cid); return; }
+  if (o.t === "alert") { if (o.from !== hubDev) alertShow(o); return; }
   if (o.t === "state") {
     if (o.to !== hubDev && (o.v || 0) <= hubV) return;
     // erstes Verbinden, oder das Tablet wurde zurückgesetzt: was am Handy ist, bleibt erhalten und geht ans Tablet

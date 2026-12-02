@@ -71,6 +71,19 @@ Reine Web-App ohne Server: läuft über GitHub Pages, Schlüssel bleiben nur im 
   - ElevenLabs: Konto auf elevenlabs.io → Profil/Einstellungen → *API Keys* → Key erstellen (Berechtigung Text to Speech). Stimme unter *Voices* wählen → Voice-ID kopieren. Der Gratis-Plan enthält 10.000 Credits pro Monat (privat nutzbar, ca. 1 Credit je Zeichen), Starter ab etwa $5–6/Monat für 30.000.
 - **Kalender im Ruhemodus:** Google Kalender → Einstellungen → Kalender → „Kalender integrieren“ → Einbettungs-Link.
 
+## Für Kinder & Familie
+
+- **Christkind-Schutz:** KIRA verrät nie, dass es Christkind, Nikolo, Osterhase oder Zahnfee nicht gibt – bei Zweifeln fragt sie liebevoll zurück und verweist an euch. Große Fragen (Tod, Babys, Krieg, Gott) beantwortet sie kurz, ehrlich und liebevoll und schlägt vor, mit Mama oder Papa weiterzureden. Eigene Familienregeln: „Kira, merk dir: …“ (die haben Vorrang).
+- **Leiser Elternhinweis** (abschaltbar): Ist ein Kind traurig, hat Angst oder stellt eine große Frage, bekommt ihr eine kurze Benachrichtigung aufs Handy. Protokoll unter ⚙️ → Kinder & Sicherheit.
+- **Notfall:** „Ich hab mich geschnitten“, „Es brennt“, „Max hat Tabletten geschluckt“, „Hilfe“ – KIRA zeigt ruhige Anweisungen und die passenden Notrufnummern groß an (Rettung 144, Feuerwehr 122, Polizei 133, Euro-Notruf 112, Vergiftungsinformation 01 406 43 43, Gesundheitsnummer 1450) und alarmiert beide Eltern am Handy mit höchster Priorität. „✅ Alles wieder gut“ schickt eine Entwarnung. Bei Erwachsenen entscheidet bei Verletzungen die KI, ob es ein Notfall ist; Feuer und Atemnot lösen immer sofort aus.
+- **„Kira, hol Mama“** (oder Papa, oder einen Namen) – Benachrichtigung aufs Handy der Person; funktioniert auch vom Kinderhandy aus, dann meldet sich auch das Küchen-Tablet.
+- **Wunschzettel:** „Ich wünsche mir ein rotes Fahrrad“ – landet auf dem Zettel des Kindes. Kinder sehen nur ihre eigenen Wünsche, Eltern sehen alles (mit PIN) und können „besorgt“ abhaken – das erfährt kein Kind.
+- **Adventkalender:** Jedes Kind hat seinen eigenen (Türchen gemischt angeordnet). Ein Türchen pro Tag – Fortsetzungsgeschichte mit eigenem Wintertier, Rätsel, Ausmalbild, Bewegungsspiel, Witz, gute Tat, Bastelidee; am 6. der Nikolo, am 24. das große Finale. Verpasste Türchen gehen nachträglich auf, künftige nicht („Noch 3 mal schlafen!“).
+- **„Wie oft noch schlafen bis Weihnachten?“** – große Zahl mit Monden. Geht auch für Nikolo, Silvester, Ostern; Geburtstage über die KI (aus dem Gedächtnis).
+- **Stopptanz:** „Stopptanz!“ – Lieder aus der Liste, die Musik stoppt zufällig, alle frieren ein.
+
+Für Benachrichtigungen braucht es die Tablet-Zentrale oder einen ntfy-Kanal und die Handys mit Person (QR-Code). Test: ⚙️ → Kinder & Sicherheit → „Test: Mama und Papa rufen“.
+
 ## Bildschirm bleibt an
 
 ⚙️ → **„🔆 Bildschirm am Tablet nie ausschalten“** (Standard: an). KIRA hält den Bildschirm wach, solange sie am Tablet offen ist, und fordert das automatisch neu an, wenn Android es zwischendurch wegnimmt. Klappt das auf einem Gerät nicht, springt eine Ersatz-Methode ein. Der Status steht direkt unter dem Schalter. Optional: **„🌙 Nachts darf der Bildschirm ausgehen“** (Zeiten wie bei „Nachts dunkler“).

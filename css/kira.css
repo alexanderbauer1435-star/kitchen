@@ -496,3 +496,45 @@ ol.steps{padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:
 .media-view.flash::after{content:"";position:fixed;inset:0;background:#fff;animation:camflash .25s ease-out forwards;pointer-events:none}
 @keyframes camflash{from{opacity:.9}to{opacity:0}}
 .mv-video .mv-btn{min-height:56px;font-size:1.15rem}
+
+/* v11 – Notfall, Wunschzettel, Adventkalender, Countdown, Stopptanz */
+.mv-sos{background:linear-gradient(180deg,#3a1220,var(--bg) 60%)}
+.sos-status{font-size:1.5rem;font-weight:700;text-align:center;padding:10px 16px;border-radius:14px;background:rgba(60,200,120,.15)}
+.sos-status.bad{background:rgba(255,80,80,.2)}
+.sos-steps{font-size:1.45rem;line-height:1.45;max-width:760px;display:flex;flex-direction:column;gap:8px;margin:6px 0}
+.sos-nums{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.sos-num{display:flex;flex-direction:column;align-items:center;min-width:150px;padding:12px 18px;border-radius:16px;background:#c62828;color:#fff;text-decoration:none}
+.sos-num b{font-size:2rem}
+.sos-num span{font-size:.95rem;opacity:.9}
+.advent-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:12px;width:100%;max-width:1100px;align-self:center}
+.door{position:relative;aspect-ratio:1;border-radius:16px;border:2px solid rgba(255,255,255,.15);background:linear-gradient(145deg,#7a1f2b,#3e1018);color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:700}
+.door:nth-child(3n){background:linear-gradient(145deg,#1f5f3a,#0f2f1d)}
+.door:nth-child(4n){background:linear-gradient(145deg,#2a3f8a,#141f45)}
+.door-n{font-size:2rem}
+.door-i{font-size:1.4rem}
+.door.locked{opacity:.55}
+.door.today{box-shadow:0 0 0 4px #ffd54f,0 0 26px rgba(255,213,79,.6);animation:doorglow 1.6s ease-in-out infinite}
+.door.open{background:linear-gradient(145deg,#f5e6c8,#e8cf9a);color:#5a3a12}
+.door.shake{animation:doorshake .4s}
+@keyframes doorglow{50%{box-shadow:0 0 0 6px #ffd54f,0 0 40px rgba(255,213,79,.8)}}
+@keyframes doorshake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.door-card{max-width:820px;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:22px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.door-type{font-size:1.5rem;font-weight:700}
+.door-text{font-size:1.3rem;line-height:1.55;white-space:pre-wrap}
+.door-answer{font-size:1.3rem;font-weight:700;color:#ffd54f}
+.door-img{width:100%;max-width:520px;background:#fff;border-radius:12px}
+.count-big{font-size:2.2rem;font-weight:800;text-align:center;max-width:900px;line-height:1.25}
+.moons{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:900px;font-size:2rem}
+.wish-paper{width:100%;max-width:640px;background:#fff8e6;color:#4a3412;border-radius:16px;padding:20px 22px;display:flex;flex-direction:column;gap:10px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+.wish-paper .note{color:#7a5b2a}
+.wish-item{position:relative;display:flex;align-items:center;gap:10px;font-size:1.35rem;padding:6px 46px 6px 0;border-bottom:1px dashed rgba(120,80,20,.3)}
+.wish-item .g-del{top:4px;right:0}
+.wish-parents{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;width:100%;align-self:stretch;align-content:start}
+.wish-col{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.wish-col .wish-item{font-size:1.05rem;border-color:var(--line)}
+.wish-item.got span{text-decoration:line-through;opacity:.6}
+.freeze-banner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:5rem;font-weight:900;padding:20px 40px;border-radius:30px;pointer-events:none;z-index:3}
+.freeze-banner.stop{background:rgba(80,160,255,.9);color:#fff;animation:camflash .3s reverse}
+.freeze-banner.go{background:rgba(60,200,120,.9);color:#fff}
+.plog-list{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+.plog{font-size:.85rem;color:var(--muted)}

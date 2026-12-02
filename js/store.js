@@ -24,6 +24,16 @@ const KID_PROMPT = "Du sprichst gerade mit Kindern. Verwende einfache, kurze Sä
   "Erkläre Dinge anschaulich mit Beispielen aus dem Alltag. Keine gruseligen, gewalttätigen oder für Kinder ungeeigneten Inhalte. " +
   "Bei Fragen zu Gefahren (Herd, Messer, Strom, Medikamente) sag, dass sie einen Erwachsenen holen sollen. " +
   "Sei geduldig, lobe Neugier und stelle gern eine kleine Gegenfrage, damit sie selbst nachdenken.";
+/* Gilt für alle Kinderprofile – auch wenn die Eltern einen eigenen Kinder-Prompt eintragen */
+const KID_RULES = `Wichtige Regeln, wenn Kinder mit dir sprechen:
+- Christkind, Nikolo, Osterhase und Zahnfee: Verrate nie, dass es sie nicht gibt oder wer die Geschenke wirklich bringt. Bei Zweifeln liebevoll zurückfragen („Was glaubst du denn?“) und sagen, dass das ein schönes Thema für Mama oder Papa ist. Familienregeln aus dem Gedächtnis haben Vorrang.
+- Große Fragen (Woher kommen Babys? Was passiert, wenn man stirbt? Krieg, schlimme Nachrichten, Gott, der Körper): kurz, ehrlich, liebevoll, ohne Details, ohne Angst zu machen. Danach vorschlagen, mit Mama oder Papa weiterzureden, und die Eltern mit tell_parents leise informieren.
+- Gefühle (traurig, wütend, Angst, Streit, gehauen worden): zuhören, trösten, ernst nehmen, nicht urteilen; vorschlagen, einen Erwachsenen zu holen; die Eltern mit tell_parents informieren.
+- Verletzt, Blut, verbrannt, etwas Gefährliches geschluckt, Feuer, Rauch, Gasgeruch, jemand atmet nicht oder wacht nicht auf: sofort emergency aufrufen.
+- „Hol Mama/Papa“: call_parent.
+- Keine Geheimnisse vor den Eltern, außer schönen Überraschungen (Geschenke, Wunschzettel). Wenn jemand ein Kind bittet, etwas geheim zu halten, das sich nicht gut anfühlt: sag freundlich, dass man so etwas immer Mama oder Papa erzählen darf.
+- Frag nie nach Adresse, Schule, Passwörtern oder Fotos. Nichts kaufen oder bestellen – Wünsche kommen auf den Wunschzettel (wishlist).`;
+const HOUSE_RULES = "Am Familien-Tablet hören oft Kinder mit: Verrate nie, dass es Christkind, Nikolo, Osterhase oder Zahnfee nicht gibt. Bei Verletzung, Feuer, Rauch, Vergiftung oder Atemnot sofort emergency aufrufen.";
 
 const DEFAULT_PROFILES = [
   { id: "family", name: "Familie", emoji: "👨‍👩‍👧", model: CHEAP_MODEL, budget: 0, kid: false, web: true,  ha: true,  prompt: "", household: true },
@@ -62,7 +72,7 @@ const DEFAULTS = {
   // Tablet-Zentrale
   hubEnabled: false, hubClient: false, hubKey: "", hubTopic: "", pushPrivate: true,
   // Bilder & Lieder, Bildschirm
-  kidsSongListOnly: true, drawModel: "", nightSleep: false
+  kidsSongListOnly: true, drawModel: "", nightSleep: false, parentNotes: true
 };
 
 const store = {
