@@ -21,7 +21,7 @@ const CHECKS = { sWeb: "webSearch", sConvo: "convo", sKeepAwake: "keepAwake", sT
   sBigView: "bigView", sSplit: "splitView", sLocal: "localCommands", sMotion: "motion",
   sBriefing: "briefing", sBriefMotion: "briefingWaitMotion", sBriefNews: "briefingNews", sSrvClaude: "serverClaude", sSrvSync: "serverSync",
   sHubEnabled: "hubEnabled", sPushPrivate: "pushPrivate", sKidsSongs: "kidsSongListOnly", sNightSleep: "nightSleep", sParentNotes: "parentNotes", sSosNumbers: "sosNumbers",
-  sVoiceId: "voiceId", sVoiceTap: "voiceTap", sNtfyListen: "ntfyListen", sNotesAnnounce: "notesAnnounce", sCalEnabled: "calEnabled", sWebFetch: "webFetch" };
+  sOwl: "owl", sVoiceId: "voiceId", sVoiceTap: "voiceTap", sNtfyListen: "ntfyListen", sNotesAnnounce: "notesAnnounce", sCalEnabled: "calEnabled", sWebFetch: "webFetch" };
 const NUMERIC = new Set(["rate", "idleMinutes", "photoSeconds", "nightFrom", "nightTo", "budget", "sleepMinutes", "voiceTrust", "pvSensitivity", "planPeople", "planMaxMinutes"]);
 let draftProfiles = null, draftPvKeyword = null;
 

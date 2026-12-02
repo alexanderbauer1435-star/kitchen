@@ -52,7 +52,7 @@ const DEFAULTS = {
   haUrl: "", haToken: "",
   budget: 10, budgetAction: "downgrade",
   pin: "",
-  bigView: true, splitView: true, localCommands: true,
+  bigView: true, splitView: true, localCommands: true, owl: true,
   motion: false, sleepMinutes: 30,
   radioVolume: 0.6, radioLast: "",
   briefing: false, briefingTime: "07:00", briefingDays: "all", briefingWaitMotion: true, briefingNews: false, briefingRadio: "",

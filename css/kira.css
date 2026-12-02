@@ -557,3 +557,83 @@ ol.steps{padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:
   #micBtn{width:116px;height:116px;font-size:3.1rem}
   footer{gap:5px;padding:8px 16px 10px}
 }
+
+/* ================= v14: die KIRA-Eule ================= */
+.owl{position:fixed;left:0;top:0;z-index:58;width:var(--owl,120px);height:calc(var(--owl,120px) * 1.115);cursor:pointer;
+  transition:transform .9s cubic-bezier(.4,.1,.3,1),opacity .5s;will-change:transform;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.owl.off{opacity:0;pointer-events:none}
+.owl.flying{pointer-events:none}
+.owl-float{position:relative;width:100%;height:100%;animation:owBob 2.8s ease-in-out infinite}
+.owl-svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 6px 10px rgba(0,0,0,.35))}
+.owl-shadow{position:absolute;left:24%;right:24%;bottom:-10%;height:8%;border-radius:50%;background:rgba(0,0,0,.45);filter:blur(5px);animation:owShadow 2.8s ease-in-out infinite;transition:opacity .4s}
+.owl.flying .owl-shadow{opacity:0}
+.owl svg *{transform-box:fill-box}
+.ow-wingL{transform-origin:90% 6%;animation:owFlapL 1.4s ease-in-out infinite}
+.ow-wingR{transform-origin:10% 6%;animation:owFlapR 1.4s ease-in-out infinite}
+.owl.flying .ow-wingL{animation:owFlyL .3s ease-in-out infinite}
+.owl.flying .ow-wingR{animation:owFlyR .3s ease-in-out infinite}
+.ow-lid{transform-origin:50% 0;transform:scaleY(0);animation:owBlink 5.2s infinite}
+.ow-pupils{transform-origin:50% 50%;transform:translate(var(--lx,0),var(--ly,0));transition:transform .5s ease}
+.ow-ear{transition:transform .35s ease}
+.ow-earL{transform-origin:70% 100%}.ow-earR{transform-origin:30% 100%}
+.ow-all{transform-origin:50% 100%;transition:transform .5s ease}
+.ow-ring,.ow-perch,.ow-closed,.ow-joy,.ow-think,.ow-zzz,.ow-spark,.ow-notes{opacity:0;transition:opacity .35s}
+.ow-eyes{transition:opacity .25s}
+.ow-mouth{transform-origin:50% 0;transform:scaleY(.1)}
+.ow-cheeks{transition:opacity .3s}
+@keyframes owBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7%)}}
+@keyframes owShadow{0%,100%{transform:scaleX(1);opacity:.55}50%{transform:scaleX(.78);opacity:.28}}
+@keyframes owFlapL{0%,100%{transform:rotate(0)}50%{transform:rotate(34deg)}}
+@keyframes owFlapR{0%,100%{transform:rotate(0)}50%{transform:rotate(-34deg)}}
+@keyframes owFlyL{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(72deg)}}
+@keyframes owFlyR{0%,100%{transform:rotate(8deg)}50%{transform:rotate(-72deg)}}
+@keyframes owBlink{0%,92%,100%{transform:scaleY(0)}95%{transform:scaleY(1)}}
+/* Zuhören: Ohren hoch, große Augen, Ring */
+.owl.s-listen .ow-earL{transform:rotate(-10deg) scale(1.12)}
+.owl.s-listen .ow-earR{transform:rotate(10deg) scale(1.12)}
+.owl.s-listen .ow-pupils{transform:translateY(-1px) scale(1.12)}
+.owl.s-listen .ow-ring{opacity:1;transform-origin:50% 50%;animation:owRing 1.3s ease-out infinite}
+.owl.s-listen .ow-all{transform:rotate(-6deg)}
+@keyframes owRing{0%{transform:scale(.86);opacity:.9}100%{transform:scale(1.08);opacity:0}}
+/* Nachdenken: Blick nach oben, Gedankenpunkte, Kopf schief */
+.owl.s-think .ow-pupils{transform:translate(-7px,-8px)}
+.owl.s-think .ow-all{transform:rotate(5deg)}
+.owl.s-think .ow-think{opacity:1}
+.owl.s-think .ow-think circle{animation:owDot 1.2s ease-in-out infinite}
+.owl.s-think .ow-think circle:nth-child(2){animation-delay:.2s}.owl.s-think .ow-think circle:nth-child(3){animation-delay:.4s}
+.owl.s-think .owl-float{animation-duration:4s}
+@keyframes owDot{0%,100%{opacity:.25}50%{opacity:1}}
+/* Sprechen: Schnabel auf und zu */
+.owl.s-speak .ow-mouth{animation:owMouth .24s ease-in-out infinite alternate}
+.owl.s-speak .ow-jaw{animation:owJaw .24s ease-in-out infinite alternate}
+.owl.s-speak .ow-all{animation:owTalk .48s ease-in-out infinite}
+@keyframes owMouth{from{transform:scaleY(.1)}to{transform:scaleY(1)}}
+@keyframes owJaw{from{transform:translateY(0)}to{transform:translateY(6px)}}
+@keyframes owTalk{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
+/* Freuen: Lachaugen, Bäckchen, Funkeln, Hüpfer */
+.owl.s-happy .ow-eyes{opacity:0}
+.owl.s-happy .ow-joy{opacity:1}
+.owl.s-happy .ow-cheeks{opacity:.85}
+.owl.s-happy .ow-spark{opacity:1}
+.owl.s-happy .ow-spark path{transform-origin:50% 50%;animation:owSpark .8s ease-in-out infinite alternate}
+.owl.s-happy .owl-float{animation:owHop .7s ease-in-out infinite}
+.owl.s-happy .ow-wingL{animation-duration:.45s}.owl.s-happy .ow-wingR{animation-duration:.45s}
+@keyframes owSpark{from{transform:scale(.5) rotate(0)}to{transform:scale(1.15) rotate(20deg)}}
+@keyframes owHop{0%,100%{transform:translateY(0)}40%{transform:translateY(-22%)}}
+/* Musik: Noten und Wiegen */
+.owl.s-music .ow-notes{opacity:1}
+.owl.s-music .ow-notes text{animation:owZ 2.4s ease-in-out infinite}
+.owl.s-music .ow-notes text:nth-child(2){animation-delay:1.2s}
+.owl.s-music .ow-all{animation:owTalk 2.4s ease-in-out infinite}
+/* Schlafen: Augen zu, Zzz, sitzt auf dem Ast und atmet */
+.owl.s-sleep .ow-lid{animation:none;transform:scaleY(1)}
+.owl.s-sleep .ow-closed,.owl.s-sleep .ow-perch,.owl.s-sleep .ow-zzz{opacity:1}
+.owl.s-sleep .ow-zzz text{animation:owZ 3.2s ease-in-out infinite}
+.owl.s-sleep .ow-zzz text:nth-child(2){animation-delay:1s}.owl.s-sleep .ow-zzz text:nth-child(3){animation-delay:2s}
+.owl.s-sleep .ow-wingL,.owl.s-sleep .ow-wingR{animation:none}
+.owl.s-sleep .owl-float{animation:owBreathe 4s ease-in-out infinite}
+.owl.s-sleep .owl-shadow{opacity:0}
+.owl.s-sleep .ow-earL{transform:rotate(14deg) scale(.92)}.owl.s-sleep .ow-earR{transform:rotate(-14deg) scale(.92)}
+@keyframes owZ{0%{transform:translateY(8px);opacity:0}30%{opacity:1}100%{transform:translateY(-16px);opacity:0}}
+@keyframes owBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+@media (prefers-reduced-motion:reduce){.owl-float,.ow-wingL,.ow-wingR{animation:none!important}}

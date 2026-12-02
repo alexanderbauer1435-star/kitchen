@@ -117,6 +117,8 @@ Ganz sicher zusätzlich: Android-Einstellungen → **Tablet-Info → Softwareinf
 - **App „Google“ deaktiviert:** Chrome nutzt sie für die Spracherkennung (Android-Einstellungen → Apps → Google).
 - **Kein Internet:** Die Spracherkennung läuft über Google.
 
+**🦉 Die KIRA-Eule (v14):** schwebt unten neben dem Mikrofon und fliegt ab und zu auf die andere Seite – manchmal in einem großen Bogen über den Bildschirm. Sie zeigt, was KIRA tut: Ohren hoch und Ring beim Zuhören, Blick nach oben mit Gedankenpunkten beim Nachdenken, Schnabel auf und zu beim Sprechen, Lachaugen und Funkeln beim Freuen, Noten bei Musik, auf dem Ast mit „Zzz“ beim Schlafen (Ruhebildschirm, Nachtruhe). Antippen = mit KIRA sprechen. Bei Videos und Kamera verschwindet sie. Abschaltbar unter ⚙️ → Ansicht.
+
 Seit v13 wartet KIRA nach einer Sprechpause ab, ob noch etwas kommt (⚙️ → Aktivierungswort → **Sprechpause abwarten**; automatisch: Kinder 4 s, Erwachsene 1,5–2,5 s). Android beendet die Erkennung schon nach kurzer Stille – KIRA hört dann einfach weiter zu und setzt die Teile zu einem Satz zusammen. Zweimal aufs Mikrofon tippen schickt sofort ab. Hängt die Erkennung fürs Aktivierungswort (Android meldet manchmal kein Ende), startet KIRA sie von selbst neu; ein einmaliges „nicht erlaubt“ von Android führt nicht mehr zu „Blockiert“.
 
 Seit v7 startet der Mikrofon-Knopf immer eine eigene Erkennung und gibt vorher das Mikrofon frei (Aktivierungswort, Picovoice). Auch wenn Android kein „Endergebnis“ liefert, zählt das zuletzt Erkannte. Unterstützt das Gerät „Deutsch (Österreich)“ nicht, wechselt KIRA automatisch auf „Deutsch (Deutschland)“.
