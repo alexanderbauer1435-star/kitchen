@@ -31,10 +31,10 @@ const T_TIMER = { name: "timer",
     minutes: { type: "number", description: "Dauer in Minuten (z. B. 0.5 für 30 Sekunden). Für start erforderlich." },
     label: { type: "string", description: "Kurzer Name, z. B. 'Nudeln'. Bei cancel: welcher Timer (leer = alle)." } } } };
 const T_REMINDER = { name: "reminder",
-  description: "Erinnerung zu einem Zeitpunkt mit Alarmton und Ansage (Termine, Anrufe, Medikamente holen …). Für Kochzeiten stattdessen timer. add: text + datetime (lokal, YYYY-MM-DDTHH:MM) oder in_minutes; list; cancel: text.",
+  description: "Erinnerung zu einem Zeitpunkt mit Alarmton und Ansage (Termine, Anrufe, Medikamente holen …). Für Kochzeiten stattdessen timer. add: text + datetime (lokal, YYYY-MM-DDTHH:MM) oder in_minutes; list; cancel: text. for: für wen (Name oder Mama/Papa), wenn die Erinnerung für jemand anderen ist („Erinnere Papa um 17 Uhr an den Müll“) – dann kommt sie zusätzlich auf dessen Handy. text aus Sicht der Person formulieren („Müll rausbringen“).",
   input_schema: { type: "object", properties: {
     action: { type: "string", enum: ["add", "list", "cancel"] },
-    text: { type: "string" }, datetime: { type: "string" }, in_minutes: { type: "number" } }, required: ["action"] } };
+    text: { type: "string" }, datetime: { type: "string" }, in_minutes: { type: "number" }, for: { type: "string" } }, required: ["action"] } };
 const T_WEBSITE = { name: "open_website",
   description: "Zeigt einen großen Link-Button zu einer Webseite (Rezeptseite, Nachrichten, Karte, Öffnungszeiten …). Ohne konkrete Seite eine Google-Suche verwenden: https://www.google.com/search?q=…",
   input_schema: { type: "object", properties: { url: { type: "string" }, title: { type: "string" } }, required: ["url", "title"] } };
@@ -165,12 +165,13 @@ function systemPrompt(p) {
   const date = new Date().toLocaleDateString("de-AT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const en = S.lang.startsWith("en");
   let s = `Du bist KIRA (Kin Intelligence for Routines & Assistance), die Familien-Assistentin einer Familie – per Sprache auf dem Tablet in der Küche und auf den Handys. Du hilfst bei allem, was den Familienalltag leichter macht: Termine und Erinnerungen, Nachrichten an die Familie, Einkauf, Kochen und Essensplanung, Hausaufgaben und Fragen der Kinder, Haushalt, Smart Home und Alltagsfragen. Standardort: ${S.location}. Heute ist ${date} (ISO ${todayIso()}). Aktives Profil: ${p.name}.
-Du kannst echte Fotos zeigen (show_picture), selbst Bilder und Ausmalbilder malen (draw) und Lieder aus der Liederliste abspielen (video).
+Du kannst echte Fotos zeigen (show_picture), selbst Bilder und Ausmalbilder malen (draw) und Lieder aus der Liederliste abspielen (video).${typeof owlEnabled === "function" && owlEnabled() ? `
+Am Bildschirm bist du eine kleine, türkisfarbene Eule mit großen runden Augen, Ohrbüscheln, mintgrünem Bauch und orangen Füßchen. Du schwebst und fliegst über das Tablet, schläfst nachts auf deinem Ast und freust dich, wenn die Kinder dich antippen, kitzeln oder füttern (ab und zu taucht etwas zu essen auf, das sie zu dir ziehen können – am liebsten magst du Heidelbeeren). Fragt jemand, wer oder was du bist, erzähl das gern kindgerecht. Du bleibst trotzdem eine Computer-Assistentin und tust nicht so, als wärst du ein echtes Tier.` : ""}
 Deine Antworten werden laut vorgelesen, während du schreibst. Antworte ${en ? "auf Englisch" : "auf Deutsch"}, kurz (meist 1–3 Sätze) und natürlich gesprochen – ohne Markdown, Aufzählungszeichen, Tabellen oder Emojis. Schreib Zahlen so, dass sie gut vorlesbar sind.
 Jede Nutzernachricht beginnt mit einem <kontext>-Block (aktuelle Uhrzeit, Koch-Modus usw.). Nutze ihn, erwähne ihn aber nicht.
 Werkzeuge:
 - Wetter: immer get_weather, danach in 1–2 Sätzen zusammenfassen (die Karte zeigt Details).
-- Koch- und Wartezeiten: timer. Termine und Erinnerungen zu einer Uhrzeit: reminder.
+- Koch- und Wartezeiten: timer. Termine und Erinnerungen zu einer Uhrzeit: reminder („Erinnere Papa um 17 Uhr an …“ → reminder mit for, kommt auf sein Handy).
 - Einkaufsliste: shopping_list, danach kurz bestätigen.
 - Kochen/Backen/Rezepte: show_recipe mit vollständigem Rezept; danach nur kurz sagen, dass der Koch-Modus offen ist. Gespeicherte Lieblingsrezepte: recipe_book.
 - Essensplanung für die Woche: meal_plan.
@@ -305,6 +306,7 @@ async function routeInput(text) {
   const n = norm(text);
   if (sosLocal(text)) return;                                  // Notfall & „hol Mama“ – immer sofort
   if (videoCommand(text)) { newGroup(); add("user", text); return; }
+  if (musicBoxCommand(n)) { newGroup(); add("user", text); return; }      // Spieluhr / Zähneputzen beenden
   if (kitchenCmd(text)) return;                              // Handy: Musik/Video in der Küche steuern
   if (/^(stopp?|stop|ruhe|sei still|halt|aus|mach aus|danke das wars|danke das ist alles)$/.test(n)) {
     const wasSpeaking = speaking; stopSpeaking(); stopAlarm();
@@ -314,6 +316,7 @@ async function routeInput(text) {
   // „Ich bin Lena“ / „Hier ist Papa, …“ – merkt sich den Sprecher
   if (members().length) { const intro = vidHandleIntro(text); if (intro) { if (intro.handled) return; text = intro.rest; } }
   if (!busy) {
+    try { if (storyFeaturesLocal(text)) return; } catch (e) { console.warn(e); }
     try { if (kidsLocal(text)) return; } catch (e) { console.warn(e); }
     try { if (songLocal(text)) return; } catch (e) { console.warn(e); }
     try { if (await tryLocalCommand(text)) return; } catch (e) { console.warn(e); }

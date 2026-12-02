@@ -197,7 +197,7 @@ function parseWhen(input) {
   return null;
 }
 function toolReminder(input) {
-  if (input.action === "list") return { erinnerungen: reminders.filter(r => !r.fired).map(r => ({ text: r.text, wann: fmtWhen(r.at) })) };
+  if (input.action === "list") return { erinnerungen: reminders.filter(r => !r.fired).map(r => Object.assign({ text: r.text, wann: fmtWhen(r.at) }, r.forName ? { fuer: r.forName } : {})) };
   if (input.action === "cancel") {
     const q = norm(input.text || ""); const before = reminders.length;
     reminders = reminders.filter(r => q && !norm(r.text).includes(q)); remSave(); return { geloescht: before - reminders.length };
@@ -206,8 +206,17 @@ function toolReminder(input) {
   if (!at) return { fehler: "Zeitpunkt fehlt oder ist ungültig – datetime als YYYY-MM-DDTHH:MM oder in_minutes angeben." };
   if (at < Date.now() - 60000) return { fehler: "Dieser Zeitpunkt liegt in der Vergangenheit." };
   const r = { id: shopId(), text: String(input.text || "Erinnerung").slice(0, 120), at, fired: false };
+  // Für eine andere Person (oder für den erkannten Erwachsenen selbst): zusätzlich aufs Handy
+  let who = null;
+  if (input.for && typeof findMemberByName === "function") {
+    who = findMemberByName(String(input.for));
+    if (!who && /^(mama|mami|papa|papi)$/i.test(String(input.for).trim())) { const ad = adultMembers(); if (ad.length === 1) who = ad[0]; }
+    if (!who) return { fehler: "Ich kenne „" + input.for + "“ nicht. Bekannt: " + members().map(m => m.name).join(", ") };
+  } else if (typeof whoSpeaks === "function") { const w = whoSpeaks(); if (w && !w.kid && memberTopic(w)) who = w; }
+  if (who) { r.for = who.id; r.forName = who.name; }
   reminders.push(r); reminders.sort((a, b) => a.at - b.at); remSave();
-  return { gespeichert: true, text: r.text, wann: fmtWhen(at) };
+  const phone = who && (memberTopic(who) || (typeof hubActive === "function" && hubActive()));
+  return Object.assign({ gespeichert: true, text: r.text, wann: fmtWhen(at) }, who ? { fuer: who.name, handy: phone ? "kommt auch auf " + who.name + "s Handy" : "Handy nicht eingerichtet – nur hier am Gerät" } : {});
 }
 function fmtWhen(t) {
   const d = new Date(t), iso = isoDate(d);
@@ -217,8 +226,13 @@ function checkReminders() {
   let changed = false;
   for (const r of reminders) {
     if (!r.fired && r.at <= Date.now()) {
+      if (r.for && S.deviceRole === "phone" && S.deviceMember !== r.for) continue;   // fremde Erinnerung: das Tablet bzw. das richtige Handy übernimmt
       r.fired = true; changed = true;
       ringReminder(r);
+      if (r.for && !r.pushed && !(typeof hubIsClient === "function" && hubIsClient())) {
+        r.pushed = true; const m = memberById(r.for);
+        if (m && typeof notifyParents === "function") notifyParents("⏰ Erinnerung", r.text, "remind", [m], { rid: r.id }).catch(() => {});
+      }
     }
   }
   if (changed) remSave();
@@ -227,22 +241,22 @@ function ringReminder(r) {
   dashClose(); activity();
   const node = el("div", "timer reminder ringing");
   const x = el("button", null, "✕");
-  node.append(el("span", "tl", "🔔 Erinnerung"), el("span", "tt", r.text), x);
+  node.append(el("span", "tl", "🔔 Erinnerung" + (r.forName ? " für " + r.forName : "")), el("span", "tt", r.text), x);
   const dismiss = () => { node.remove(); reminders = reminders.filter(q => q.id !== r.id); remSave(); if (!document.querySelector(".timer.ringing")) stopAlarm(); };
   x.addEventListener("click", e => { e.stopPropagation(); dismiss(); });
   node.addEventListener("click", dismiss);
   $("alerts").appendChild(node);
   startAlarm();
   setTimeout(() => { if (node.isConnected) stopAlarm(); }, 60000);
-  newGroup(); add("warn", "🔔 Erinnerung: " + r.text);
-  speak("Erinnerung: " + r.text, true);
+  newGroup(); add("warn", "🔔 Erinnerung" + (r.forName ? " für " + r.forName : "") + ": " + r.text);
+  speak("Erinnerung" + (r.forName && S.deviceMember !== r.for ? " für " + r.forName : "") + ": " + r.text, true);
 }
 setInterval(checkReminders, 5000);
 function renderReminders() {
   const ul = $("remindList"); ul.innerHTML = "";
   const open = reminders.filter(r => !r.fired);
   open.forEach(r => {
-    const li = el("li"), t = el("span", "t", r.text); t.appendChild(el("small", null, fmtWhen(r.at)));
+    const li = el("li"), t = el("span", "t", r.text); t.appendChild(el("small", null, fmtWhen(r.at) + (r.forName ? " · für " + r.forName : "")));
     const del = el("button", null, "✕"); del.addEventListener("click", () => { reminders = reminders.filter(q => q !== r); remSave(); });
     li.append(el("span", null, "🔔"), t, del); ul.appendChild(li);
   });

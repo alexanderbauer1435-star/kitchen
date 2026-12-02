@@ -18,7 +18,9 @@ function homeTiles() {
   if (p.kid) return advTile.concat([
     ["📚", "Hausaufgaben", "Ich helfe beim Verstehen", () => setKidMode("homework"), !advTile.length],
     ["❓", "Quiz", "Wer weiß die Antwort?", () => setKidMode("quiz")],
-    ["🌙", "Geschichte", "Zum Einschlafen", () => setKidMode("story")],
+    ["📖", "Geschichte", "Mit Bild – KIRA erzählt", () => setKidMode("story")],
+    ["🪥", "Zähneputzen", (() => { const n = starsOf(p.id); return n ? "⭐ " + n + (n === 1 ? " Stern" : " Sterne") : "2 Minuten mit Musik"; })(), () => brushStart()],
+    ["🌙", "Gute Nacht", "Geschichte, Spieluhr, Licht aus", () => goodnightStart("Gute Nacht")],
     ["🌤", "Wetter", "Was ziehe ich an?", () => routeInput("Wie ist das Wetter?")],
     ["⏲", "Timer", openTimers ? openTimers + " läuft" : "Zähneputzen, Spielen …", timerPicker],
     ["🖍️", "Ausmalen", drawings.length ? drawings.length + " Bilder" : "KIRA malt dir ein Bild", galleryOpen],
@@ -42,6 +44,7 @@ function homeTiles() {
     ["📻", "Radio", radioNow ? radioNow.name + " läuft" : "Ö3, FM4, Ö1 …", radioPicker],
     ["🎵", "Lieder & Bilder", songs.length + " Lieder · " + drawings.length + " Bilder", songsOpen],
     ["🎁", "Wunschzettel", wishes.length ? wishes.length + " Wünsche · " + wishes.filter(w => w.got).length + " besorgt" : "Die Wünsche der Kinder", () => wishesOpen()],
+    ["🌙", "Gute Nacht", "Geschichte mit den Kindern, Spieluhr", () => goodnightStart("Gute Nacht")],
     ["🎒", "Schule & Briefe", (() => { const d = openDeadlines(7); return d.length ? "⏰ " + dayName(d[0].d.date) + ": " + d[0].d.what : timetable.length ? "Stundenplan & Fristen" : "Stundenplan, Elternbriefe"; })(), () => openDrawer("school")],
     ["🗓", "Wochenplan", todayDish ? "Heute: " + todayDish : "Essen planen", () => openDrawer("plan")]
   ].concat(calReady() ? [["🔔", "Erinnerungen", rem ? rem + " geplant" : "Alarm hier am Tablet", () => openDrawer("remind")]] : [])
@@ -50,8 +53,8 @@ function homeTiles() {
    .concat(hubIsClient() && myNtfyTopic() && !store.get("ntfySubDone", false) ? [["📲", "Benachrichtigungen", "Auch wenn KIRA zu ist (ntfy-App)", () => { openSettings(); setTimeout(() => { const d = [...document.querySelectorAll("#settings details")].find(x => /Handys/.test(x.querySelector("summary").textContent)); if (d) { d.open = true; $("ntfySubBox").scrollIntoView(); } }, 200); }]] : []));
 }
 const HOME_EXAMPLES = ["Was braucht Lena morgen?", "Merk dir: Max mag keine Pilze", "Was steht morgen an?", "Sag den Kindern, das Essen ist fertig", "Setz Milch auf die Einkaufsliste", "Ich will Kaiserschmarrn machen",
-  "Trag Freitag um 15 Uhr Zahnarzt für Lena ein", "Timer 8 Minuten für die Eier", "Erinnere mich um 17 Uhr an den Elternabend", "Plan uns die Woche", "Spiel Ö3", "Wie wird das Wetter morgen?"];
-const KID_EXAMPLES = ["Mach mein Türchen auf", "Wie oft noch schlafen bis Weihnachten?", "Ich wünsche mir ein Fahrrad", "Mal mir ein Ausmalbild von einem Einhorn", "Zeig mir ein Bild von einem Pinguin", "Spiel das Lied vom Wunschknopf", "Kira, hol Mama"];
+  "Trag Freitag um 15 Uhr Zahnarzt für Lena ein", "Timer 8 Minuten für die Eier", "Erinnere mich um 17 Uhr an den Elternabend", "Erinnere Papa um 18 Uhr an den Müll", "Plan uns die Woche", "Spiel Ö3", "Wie wird das Wetter morgen?"];
+const KID_EXAMPLES = ["Erzähl mir eine Geschichte von einem kleinen Drachen", "Zähne putzen", "Schick mein Bild an Papa", "Mach mein Türchen auf", "Wie oft noch schlafen bis Weihnachten?", "Ich wünsche mir ein Fahrrad", "Mal mir ein Ausmalbild von einem Einhorn", "Zeig mir ein Bild von einem Pinguin", "Spiel das Lied vom Wunschknopf", "Kira, hol Mama"];
 
 function showHome() {
   const g = newGroup(); g.classList.add("home"); document.body.classList.add("at-home");

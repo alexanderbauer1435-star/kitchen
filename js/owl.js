@@ -74,33 +74,59 @@ let owl = null, owlForce = null;   // owlForce: Zustand erzwingen (Vorschau/Test
 function owlEnabled() { return S.owl !== false && S.deviceRole !== "phone"; }
 function owlBuild() {
   const w = el("div", "owl s-idle"); w.id = "owl";
-  w.innerHTML = '<div class="owl-shadow"></div><div class="owl-float">' + OWL_SVG + "</div>";
-  w.title = "KIRA – antippen und sprechen";
-  w.addEventListener("click", e => {
-    e.stopPropagation(); unlockAudio(); activity();
-    if (owl.flight) return;
-    owlCheer(700);
-    $("micBtn").click();
-  });
+  w.innerHTML = '<div class="owl-shadow"></div><div class="owl-float">' + OWL_SVG + '</div><div class="owl-bubble" hidden></div>';
+  w.title = "KIRA – antippen zum Sprechen, schnell mehrmals tippen kitzelt";
+  w.addEventListener("click", owlTap);
   document.body.appendChild(w);
-  owl = { el: w, x: -200, y: -200, side: "R", flight: null, nextFly: Date.now() + 9000, state: "", cheer: 0, look: 0, shown: false, size: 120 };
+  owl = { el: w, x: -300, y: -300, side: "R", flight: null, nextFly: Date.now() + 9000, nextSnack: Date.now() + 90000, state: "", cheer: 0, eatUntil: 0, holdUntil: 0, look: 0, shown: false, size: 140, taps: [], tapTimer: null };
+}
+function owlChirp() { tone(988, 0.09, 0.22); setTimeout(() => tone(784, 0.14, 0.22), 110); }
+function owlSay(text, voice) {
+  if (!owl) return;
+  const b = owl.el.querySelector(".owl-bubble");
+  b.textContent = text; b.hidden = false; clearTimeout(owl.bubbleT);
+  owl.bubbleT = setTimeout(() => { b.hidden = true; }, 2600);
+  if (voice && !busy && !listening && !micPending && !speaking) speak(text);
+}
+const OWL_TICKLE = ["Hihi! Das kitzelt!", "Hahaha, nicht so doll!", "Huhu, hihi!", "Hihi, das kitzelt am Bauch!"];
+/* Antippen: einmal = sprechen, zweimal = Looping, mehrmals = kitzeln */
+function owlTap(e) {
+  e.stopPropagation(); unlockAudio(); activity();
+  if (!owl || owl.flight) return;
+  owl.taps.push(Date.now());
+  clearTimeout(owl.tapTimer);
+  owl.tapTimer = setTimeout(() => {
+    const n = owl.taps.length; owl.taps = [];
+    if (n >= 3) {
+      owl.el.classList.remove("tickle"); void owl.el.offsetWidth; owl.el.classList.add("tickle");
+      setTimeout(() => owl.el.classList.remove("tickle"), 1600);
+      owlCheer(1800); owlChirp(); owlSay(OWL_TICKLE[Math.floor(Math.random() * OWL_TICKLE.length)], true);
+    } else if (n === 2) {
+      owl.el.classList.remove("loop"); void owl.el.offsetWidth; owl.el.classList.add("loop");
+      setTimeout(() => owl.el.classList.remove("loop"), 1100);
+      owlCheer(1200); owlChirp(); owlSay("Wuiii!");
+    } else {
+      owlChirp(); $("micBtn").click();
+    }
+  }, 380);
 }
 
 /* Wo darf die Eule sein? Unten links/rechts neben den Knöpfen; über Bildern und Uhr in den Ecken */
 function owlSpots() {
-  const vw = innerWidth, vh = innerHeight;
-  if (mediaEl && mediaKind) { const s = Math.min(130, Math.max(80, vh * 0.17)); return { size: s, L: { x: 14, y: vh - s - 10 }, R: { x: vw - s - 14, y: vh - s - 10 }, fixed: "L" }; }
-  if (dashIsOpen()) { const s = Math.min(150, Math.max(90, vh * 0.18)); return { size: s, L: { x: 24, y: vh - s - 24 }, R: { x: vw - s - 24, y: vh - s - 24 } }; }
+  const vw = innerWidth, vh = innerHeight, big = (a, b, c) => Math.min(c, Math.max(b, a));
+  if (mediaEl && mediaKind) { const s = big(vh * 0.22, 100, 180); return { size: s, L: { x: 14, y: vh - s * 1.12 - 8 }, R: { x: vw - s - 14, y: vh - s * 1.12 - 8 }, fixed: "L" }; }
+  if (dashIsOpen()) { const s = big(vh * 0.24, 110, 190); return { size: s, L: { x: 24, y: vh - s * 1.12 - 20 }, R: { x: vw - s - 24, y: vh - s * 1.12 - 20 } }; }
   const f = document.querySelector("footer"), c = document.querySelector(".controls");
   if (!f || !c) return null;
   const fr = f.getBoundingClientRect(), cr = c.getBoundingClientRect();
-  let s = Math.min(130, Math.max(76, fr.height * 0.72));
-  const room = Math.min(cr.left - fr.left, fr.right - cr.right);
-  if (room < s + 16) {                                       // schmaler Bildschirm: über der Fußleiste rechts
-    s = Math.min(s, 84);
-    return { size: s, L: { x: fr.left + 8, y: fr.top - s * 0.95 }, R: { x: fr.right - s - 8, y: fr.top - s * 0.95 }, fixed: "R" };
+  let s = big(fr.height * 0.95, 96, 175);
+  const room = Math.min(cr.left - fr.left, fr.right - cr.right) - 12;
+  if (room < s) s = room;
+  if (s < 90) {                                              // schmaler Bildschirm: über der Fußleiste rechts
+    s = 88;
+    return { size: s, L: { x: fr.left + 8, y: fr.top - s * 1.05 }, R: { x: fr.right - s - 8, y: fr.top - s * 1.05 }, fixed: "R" };
   }
-  const y = cr.top + cr.height / 2 - s * 0.6;
+  const y = cr.bottom - s * 1.08;
   return { size: s, L: { x: (fr.left + cr.left) / 2 - s / 2, y }, R: { x: (cr.right + fr.right) / 2 - s / 2, y } };
 }
 
@@ -111,6 +137,7 @@ function owlStateNow() {
   if ($("settings").classList.contains("open") || $("dialog").classList.contains("open")) return "hidden";
   if ((typeof goodnightAsleep === "function" && goodnightAsleep()) || $("dash").classList.contains("sleeping")) return "sleep";
   if (listening || micPending || wakeCapture) return "listen";
+  if (Date.now() < owl.eatUntil) return "eat";
   if (speaking) return "speak";
   if (busy) return "think";
   if (Date.now() < owl.cheer) return "happy";
@@ -124,35 +151,35 @@ function owlPlace(x, y, tilt) {
   owl.x = x; owl.y = y;
   owl.el.style.transform = "translate3d(" + Math.round(x) + "px," + Math.round(y) + "px,0) rotate(" + (tilt || 0).toFixed(1) + "deg)";
 }
-function owlFly(to, big) {
+/* Jede Bewegung ist ein Flug – mit Flügelschlag */
+function owlFly(to, big, done) {
   const from = { x: owl.x, y: owl.y }, dist = Math.hypot(to.x - from.x, to.y - from.y);
-  if (dist < 4) return;
-  const dur = Math.min(OWL.flyMs[1], Math.max(OWL.flyMs[0], dist * 4.5));
-  const arc = big ? Math.max(120, Math.min(innerHeight * 0.55, from.y - 60)) : Math.min(90, 30 + dist * 0.08);
-  owl.flight = { from, to, t0: performance.now(), dur, arc, dir: Math.sign(to.x - from.x) || 1 };
-  owl.el.classList.add("flying"); owl.el.style.transition = "none";
+  if (dist < 3) { if (done) done(); return; }
+  const dur = big ? Math.min(OWL.flyMs[1], Math.max(OWL.flyMs[0], dist * 4.5)) : Math.min(3200, Math.max(650, dist * 4));
+  const arc = big ? Math.max(120, Math.min(innerHeight * 0.55, from.y - 60)) : Math.min(90, 10 + dist * 0.12);
+  owl.flight = { from, to, t0: performance.now(), dur, arc, dir: Math.sign(to.x - from.x) || 1, done };
+  owl.el.classList.add("flying");
   requestAnimationFrame(owlFrame);
 }
 function owlFrame(now) {
   const f = owl && owl.flight; if (!f) return;
   const t = Math.min(1, (now - f.t0) / f.dur), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
   const x = f.from.x + (f.to.x - f.from.x) * e;
-  const y = f.from.y + (f.to.y - f.from.y) * e - Math.sin(Math.PI * t) * f.arc + Math.sin(t * Math.PI * 6) * 6;
-  owlPlace(x, y, f.dir * 14 * Math.sin(Math.PI * t));
+  const y = f.from.y + (f.to.y - f.from.y) * e - Math.sin(Math.PI * t) * f.arc + Math.sin(t * Math.PI * 6) * 5;
+  owlPlace(x, y, f.dir * Math.min(16, Math.abs(f.to.x - f.from.x) / 20) * Math.sin(Math.PI * t));
   if (t < 1) { requestAnimationFrame(owlFrame); return; }
-  owl.flight = null; owl.el.classList.remove("flying"); owl.el.style.transition = "";
+  owl.flight = null; owl.el.classList.remove("flying");
   owlPlace(f.to.x, f.to.y, 0);
+  if (f.done) f.done();
 }
 
 function owlTick() {
   if (!owl) { if (!owlEnabled()) return; owlBuild(); }
   const st = owlStateNow(), w = owl.el;
-  if (st === "hidden") { w.classList.add("off"); owl.shown = false; return; }
+  if (st === "hidden") { w.classList.add("off"); owl.shown = false; if (snack && !snack.drag) snackRemove(); return; }
   const sp = owlSpots(); if (!sp) return;
-  if (st !== owl.state) {
-    w.className = w.className.replace(/\bs-\w+/g, "").trim() + " s-" + st;
-    owl.state = st;
-  }
+  if (st !== owl.state) { w.className = w.className.replace(/\bs-\w+/g, "").trim() + " s-" + st; owl.state = st; }
+  owl.size = sp.size;
   w.style.setProperty("--owl", sp.size + "px");
   if (sp.fixed) owl.side = sp.fixed;
   const target = sp[owl.side];
@@ -161,25 +188,114 @@ function owlTick() {
     owlPlace(owl.side === "R" ? innerWidth + 40 : -sp.size - 40, target.y - 80, 0);
     owlFly(target, false); return;
   }
-  if (owl.flight) return;
+  snackTick(st);
+  if (owl.flight || Date.now() < owl.holdUntil) return;
   // Leerlauf: ab und zu auf die andere Seite fliegen
-  if (st === "idle" && !sp.fixed && Date.now() > owl.nextFly && Date.now() - lastActivity > 4000) {
+  if (st === "idle" && !sp.fixed && !snack && Date.now() > owl.nextFly && Date.now() - lastActivity > 4000) {
     owl.side = owl.side === "L" ? "R" : "L";
     owl.nextFly = Date.now() + OWL.gap[0] + Math.random() * (OWL.gap[1] - OWL.gap[0]);
     owlFly(sp[owl.side], Math.random() < OWL.bigFlight);
     return;
   }
-  if (Math.abs(owl.x - target.x) > 3 || Math.abs(owl.y - target.y) > 3) {
-    if (Math.hypot(owl.x - target.x, owl.y - target.y) > 160) owlFly(target, false);
-    else owlPlace(target.x, target.y, 0);                     // kleine Korrektur: weich (CSS-Übergang)
-  }
-  // Umherschauen
-  if (st === "idle" && Date.now() > owl.look) {
+  if (Math.abs(owl.x - target.x) > 3 || Math.abs(owl.y - target.y) > 3) owlFly(target, false);
+  // Umherschauen (oder zum Futter schauen)
+  if (snack) owlLookAt(snack.x, snack.y);
+  else if (st === "idle" && Date.now() > owl.look) {
     owl.look = Date.now() + 2500 + Math.random() * 4000;
     const r = Math.random();
     w.style.setProperty("--lx", (r < 0.33 ? -5 : r < 0.66 ? 5 : 0) + "px");
     w.style.setProperty("--ly", (Math.random() < 0.3 ? -3 : 1) + "px");
   }
 }
+function owlLookAt(x, y) {
+  const cx = owl.x + owl.size / 2, cy = owl.y + owl.size * 0.4, d = Math.hypot(x - cx, y - cy) || 1;
+  owl.el.style.setProperty("--lx", ((x - cx) / d * 6).toFixed(1) + "px");
+  owl.el.style.setProperty("--ly", ((y - cy) / d * 6).toFixed(1) + "px");
+}
+
+/* ---------------- Futter-Spiel: ab und zu taucht etwas zu essen auf ---------------- */
+const SNACKS = [["🫐", "Heidelbeeren", "Heidelbeeren"], ["🍓", "Erdbeere", "eine Erdbeere"], ["🍪", "Keks", "ein Keks"], ["🍎", "Apfel", "ein Apfel"], ["🍌", "Banane", "eine Banane"],
+  ["🥨", "Brezel", "eine Brezel"], ["🍒", "Kirschen", "Kirschen"], ["🥕", "Karotte", "eine Karotte"], ["🌰", "Nuss", "eine Nuss"], ["🧁", "Muffin", "ein Muffin"]];
+const SNACK = { every: [150000, 420000], selfEat: 45000, full: 4, fullPause: 3600000 };
+let snack = null;
+let owlFed = store.get("owlFed", { day: "", n: 0, recent: [] });
+function snackAllowed() {
+  return S.owlGame !== false && owl && owl.state === "idle" && !mediaKind && !dashIsOpen() && !(typeof gn !== "undefined" && gn) &&
+    !(typeof nightSleepNow === "function" && nightSleepNow()) && !$("settings").classList.contains("open");
+}
+function snackTick(st) {
+  if (snack) {
+    if (!snack.drag && st === "idle" && Date.now() - snack.born > SNACK.selfEat && !owl.flight) owlFetch();   // keiner füttert → selbst holen
+    return;
+  }
+  if (Date.now() > owl.nextSnack && snackAllowed()) snackSpawn();
+}
+function snackSpawn(kind) {
+  const c = $("chat").getBoundingClientRect();
+  const k = kind ? SNACKS.find(x => x[0] === kind) || SNACKS[0] : SNACKS[Math.floor(Math.random() * SNACKS.length)];
+  const e = el("div", "owl-snack", k[0]); e.title = k[1] + " – zu KIRA ziehen!";
+  const x = c.left + 60 + Math.random() * Math.max(40, c.width - 200), y = c.top + 50 + Math.random() * Math.max(40, c.height - 200);
+  snack = { el: e, kind: k, x, y, born: Date.now(), drag: null };
+  snackPos(x, y);
+  e.addEventListener("pointerdown", snackDown);
+  e.addEventListener("pointermove", snackMove);
+  e.addEventListener("pointerup", snackUp);
+  e.addEventListener("pointercancel", snackUp);
+  document.body.appendChild(e);
+  owl.nextSnack = Date.now() + SNACK.every[0] + Math.random() * (SNACK.every[1] - SNACK.every[0]);
+  if (owl.state === "idle") owlSay(["Oh, " + k[2] + "!", "Mmh, was ist das?", "Ich hab Hunger!"][Math.floor(Math.random() * 3)]);
+  return snack;
+}
+function snackPos(x, y) { snack.x = x; snack.y = y; snack.el.style.transform = "translate3d(" + Math.round(x - 36) + "px," + Math.round(y - 36) + "px,0)"; }
+function snackRemove() { if (!snack) return; snack.el.remove(); snack = null; }
+function owlBeak() { return { x: owl.x + owl.size / 2, y: owl.y + owl.size * 0.62 }; }
+function snackNear() { const b = owlBeak(); return Math.hypot(snack.x - b.x, snack.y - b.y) < owl.size * 0.75; }
+function snackDown(e) {
+  if (!snack || owl.flight) return;
+  e.preventDefault(); e.stopPropagation(); unlockAudio(); activity();
+  snack.drag = { sx: e.clientX, sy: e.clientY, ox: snack.x - e.clientX, oy: snack.y - e.clientY, moved: false };
+  snack.el.classList.add("drag");
+  try { snack.el.setPointerCapture(e.pointerId); } catch (err) {}
+}
+function snackMove(e) {
+  const d = snack && snack.drag; if (!d) return;
+  if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 8) d.moved = true;
+  snackPos(e.clientX + d.ox, e.clientY + d.oy);
+  owlLookAt(snack.x, snack.y);
+  owl.el.classList.toggle("yum", snackNear());
+  activity();
+}
+function snackUp(e) {
+  const d = snack && snack.drag; if (!d) return;
+  snack.drag = null; snack.el.classList.remove("drag"); owl.el.classList.remove("yum");
+  if (!d.moved) { owlFetch(); return; }                     // nur angetippt → KIRA fliegt hin
+  if (snackNear()) snackEat();
+}
+/* KIRA fliegt zum Futter, frisst es und fliegt zurück */
+function owlFetch() {
+  if (!snack || owl.flight) return;
+  owl.holdUntil = Date.now() + 15000;
+  owlFly({ x: snack.x - owl.size / 2, y: snack.y - owl.size * 0.62 }, false, () => { snackEat(); owl.holdUntil = Date.now() + 1900; });
+}
+function snackEat() {
+  const s = snack; if (!s) return;
+  snack = null;
+  const b = owlBeak();
+  s.el.classList.add("eaten");
+  s.el.style.transform = "translate3d(" + Math.round(b.x - 36) + "px," + Math.round(b.y - 36) + "px,0) scale(.15)";
+  setTimeout(() => s.el.remove(), 450);
+  owl.eatUntil = Date.now() + 1500;
+  tone(330, 0.06, 0.2); setTimeout(() => tone(392, 0.06, 0.2), 160); setTimeout(() => tone(330, 0.06, 0.2), 320);
+  const today = todayIso();
+  if (owlFed.day !== today) owlFed = { day: today, n: 0, recent: [] };
+  owlFed.n++; owlFed.recent = owlFed.recent.filter(t => Date.now() - t < 1800000).concat(Date.now());
+  store.set("owlFed", owlFed);
+  const full = owlFed.recent.length >= SNACK.full;
+  if (full) owl.nextSnack = Date.now() + SNACK.fullPause;
+  const said = full ? "Uff, ich bin pappsatt! Danke schön!" : s.kind[0] === "🫐" ? "Heidelbeeren! Mein Lieblingsessen! Danke!" :
+    ["Mmh, lecker! Danke!", "Mjam mjam, das war gut!", "Danke schön! Huhu!", "Lecker, " + s.kind[1] + "!"][Math.floor(Math.random() * 4)];
+  setTimeout(() => { owlCheer(2200); owlSay(said, true); }, 1400);
+}
+
 setInterval(owlTick, 250);
 window.addEventListener("resize", () => { if (owl && !owl.flight) owl.look = 0; });

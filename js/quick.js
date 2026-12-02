@@ -32,6 +32,7 @@ function setKidMode(m) {
   if (!kidMode) { addSystem("Modus beendet."); return; }
   const km = KID_MODES[m];
   if (km.intro) { newGroup(); add("assistant", km.intro); speak(km.intro); }
+  else if (m === "story") storyTell(km.start, "new");
   else handleInput(km.start);
 }
 

@@ -317,7 +317,8 @@
       <summary>🖥️ Ansicht &amp; Bewegung</summary>
       <div class="toggle"><span>Großanzeige: nur die letzte Antwort groß zeigen (vom Herd aus lesbar)</span><input type="checkbox" id="sBigView"></div>
       <div class="toggle"><span>Querformat: Seitenleiste mit Uhr, Timern, Erinnerungen, Wochenplan und Einkaufsliste</span><input type="checkbox" id="sSplit"></div>
-      <div class="toggle"><span>🦉 KIRA-Eule: schwebt am Bildschirm, zeigt Zuhören, Denken, Sprechen und Schlafen (antippen = sprechen)</span><input type="checkbox" id="sOwl"></div>
+      <div class="toggle"><span>🦉 KIRA-Eule: schwebt am Bildschirm, zeigt Zuhören, Denken, Sprechen und Schlafen (antippen = sprechen, mehrmals tippen = kitzeln)</span><input type="checkbox" id="sOwl"></div>
+      <div class="toggle"><span>🍓 Futter-Spiel: ab und zu taucht etwas zu essen auf, das die Kinder zur Eule ziehen können</span><input type="checkbox" id="sOwlGame"></div>
       <div class="toggle"><span>Schnellbefehle ohne KI (Timer, Einkaufsliste, Wetter, Uhrzeit – sofort und gratis)</span><input type="checkbox" id="sLocal"></div>
       <div class="toggle"><span>Bewegungsmelder über die Frontkamera (weckt das Display aus dem Schlafmodus)</span><input type="checkbox" id="sMotion"></div>
       <div class="field"><label for="sSleep">Schlafmodus: Dashboard nach … Minuten abdunkeln (0 = nie)</label><input type="number" id="sSleep" min="0" max="600"></div>
@@ -456,6 +457,8 @@
       <div id="songList" class="song-list"></div>
       <div class="row"><input id="songUrl" placeholder="YouTube-Link" inputmode="url"><input id="songName" placeholder="Name (z. B. Wunschknopf)"><button class="btn" id="songAddBtn">➕</button></div>
       <div class="toggle"><span>Kinder dürfen nur Lieder aus dieser Liste abspielen</span><input type="checkbox" id="sKidsSongs"></div>
+      <div class="toggle"><span>📖 Text der Geschichten am Bildschirm zeigen (sonst nur Bild + Vorlesen; „📝 Text“ zeigt ihn jederzeit)</span><input type="checkbox" id="sStoryText"></div>
+      <div class="field"><label for="sGoodnightMin">🌙 Gute Nacht: Spieluhr läuft so viele Minuten, danach darf der Bildschirm ausgehen</label><input id="sGoodnightMin" type="number" min="1" max="90" inputmode="numeric"></div>
       <div class="field"><label for="sDrawModel">Malen mit</label><select id="sDrawModel"></select></div>
       <div class="note">KIRA malt nur eigene Figuren. Bekannte Figuren aus Filmen und Serien (Elsa, Bibi Blocksberg …) gehören den Studios – dafür malt KIRA eine eigene Figur zum Thema. Fotos kommen aus Wikipedia.</div>
     </details>
@@ -563,7 +566,7 @@
     </details>
 
     <div class="row"><button class="btn primary big" id="saveBtn">Speichern</button></div>
-    <div class="note center">KIRA · Kin Intelligence for Routines &amp; Assistance · v14</div>
+    <div class="note center">KIRA · Kin Intelligence for Routines &amp; Assistance · v15</div>
   </div>
 </div>
 
@@ -589,6 +592,7 @@
 <script src="js/school.js"></script>
 <script src="js/media.js"></script>
 <script src="js/kids.js"></script>
+<script src="js/story.js"></script>
 <script src="js/claude.js"></script>
 <script src="js/hub.js"></script>
 <script src="js/briefing.js"></script>

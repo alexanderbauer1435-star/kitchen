@@ -30,8 +30,12 @@ function mediaClose() {
   if (mediaKind === "video") videoTeardown();
   if (mediaKind === "camera") camStop();
   if (mediaKind === "color" && colorState) colorSave();
+  if (mediaKind === "story" && typeof storyClosed === "function") storyClosed();
+  if (mediaKind === "brush" && typeof brushStop === "function") brushStop();
+  const wasNight = mediaKind === "night";
   mediaEl.remove(); mediaEl = null; mediaKind = "";
   document.body.classList.remove("print-media");
+  if (wasNight && typeof goodnightEnd === "function") goodnightEnd(true);
   activity();
 }
 function mediaBtn(label, fn, cls) { const b = el("button", "mv-btn " + (cls || ""), label); b.addEventListener("click", fn); return b; }
@@ -161,12 +165,14 @@ function drawingKeep(att) {
   drawings.unshift(d); drawingsSave();
   return d;
 }
-function drawingOpen(d) { d.coloring ? colorOpen(d) : svgViewer(d); }
+let drawingCur = null;
+function drawingOpen(d) { drawingCur = d; d.coloring ? colorOpen(d) : svgViewer(d); }
 function svgViewer(d) {
   const v = mediaOpen("svg", "🎨 " + d.title);
   const box = el("div", "mv-svg"); box.appendChild(svgNode(d.svg));
   v.body.appendChild(box);
-  v.tools.append(mediaBtn("🖨️ Drucken", mediaPrint), mediaBtn("🖼️ Alle Bilder", galleryOpen));
+  drawingCur = d;
+  v.tools.append(mediaBtn("📤 Schicken", () => pictureSend(d)), mediaBtn("🖨️ Drucken", mediaPrint), mediaBtn("🖼️ Alle Bilder", galleryOpen));
 }
 
 /* ---------------- Ausmalen am Tablet ---------------- */
@@ -197,6 +203,7 @@ function colorOpen(d) {
     mediaBtn("↩️", () => { const u = colorState.undo.pop(); if (u) { if (u[1] == null) u[0].removeAttribute("fill"); else u[0].setAttribute("fill", u[1]); } }),
     mediaBtn("🧹 Neu", async () => { if (!(await confirmDialog("Alles wieder weiß machen?", "", "Ja, neu anfangen"))) return; colorState = null; d.svg = d.orig || d.svg; drawingsSave(); colorOpen(d); }),
     mediaBtn("🖨️", mediaPrint),
+    mediaBtn("📤 Schicken", () => pictureSend(d)),
     mediaBtn("✅ Fertig", mediaClose, "primary"));
 }
 function colorSave() {

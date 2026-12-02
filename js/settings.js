@@ -8,7 +8,7 @@ const FIELDS = {   // Eingabefeld-ID → Einstellung
   sTtsProvider: "ttsProvider", sVoice: "voice", sRate: "rate",
   sOaKey: "openaiKey", sOaModel: "openaiModel", sOaVoice: "openaiVoice",
   sElKey: "elevenKey", sElVoice: "elevenVoice", sElModel: "elevenModel", sDrawModel: "drawModel",
-  sWakeWord: "wakeWord", sMicPause: "micPause", sIdle: "idleMinutes", sCal: "calendarUrl", sPhotoSec: "photoSeconds", sNightFrom: "nightFrom", sNightTo: "nightTo",
+  sWakeWord: "wakeWord", sMicPause: "micPause", sGoodnightMin: "goodnightMin", sIdle: "idleMinutes", sCal: "calendarUrl", sPhotoSec: "photoSeconds", sNightFrom: "nightFrom", sNightTo: "nightTo",
   sTdToken: "todoistToken", sTdProject: "todoistProject", sHaUrl: "haUrl", sHaToken: "haToken",
   sBudget: "budget", sBudgetAction: "budgetAction", sSleep: "sleepMinutes",
   sBriefTime: "briefingTime", sBriefDays: "briefingDays", sBriefRadio: "briefingRadio",
@@ -21,8 +21,8 @@ const CHECKS = { sWeb: "webSearch", sConvo: "convo", sKeepAwake: "keepAwake", sT
   sBigView: "bigView", sSplit: "splitView", sLocal: "localCommands", sMotion: "motion",
   sBriefing: "briefing", sBriefMotion: "briefingWaitMotion", sBriefNews: "briefingNews", sSrvClaude: "serverClaude", sSrvSync: "serverSync",
   sHubEnabled: "hubEnabled", sPushPrivate: "pushPrivate", sKidsSongs: "kidsSongListOnly", sNightSleep: "nightSleep", sParentNotes: "parentNotes", sSosNumbers: "sosNumbers",
-  sOwl: "owl", sVoiceId: "voiceId", sVoiceTap: "voiceTap", sNtfyListen: "ntfyListen", sNotesAnnounce: "notesAnnounce", sCalEnabled: "calEnabled", sWebFetch: "webFetch" };
-const NUMERIC = new Set(["rate", "idleMinutes", "photoSeconds", "nightFrom", "nightTo", "budget", "sleepMinutes", "voiceTrust", "pvSensitivity", "planPeople", "planMaxMinutes"]);
+  sOwl: "owl", sOwlGame: "owlGame", sStoryText: "storyText", sVoiceId: "voiceId", sVoiceTap: "voiceTap", sNtfyListen: "ntfyListen", sNotesAnnounce: "notesAnnounce", sCalEnabled: "calEnabled", sWebFetch: "webFetch" };
+const NUMERIC = new Set(["goodnightMin", "rate", "idleMinutes", "photoSeconds", "nightFrom", "nightTo", "budget", "sleepMinutes", "voiceTrust", "pvSensitivity", "planPeople", "planMaxMinutes"]);
 let draftProfiles = null, draftPvKeyword = null;
 
 async function openSettings() {

@@ -92,6 +92,15 @@ Für Benachrichtigungen braucht es die Tablet-Zentrale oder einen ntfy-Kanal und
 
 Ganz sicher zusätzlich: Android-Einstellungen → **Tablet-Info → Softwareinformationen** → 7× auf **Buildnummer** tippen → **Entwickleroptionen → „Aktiv lassen“**. Dann bleibt der Bildschirm an, solange das Tablet lädt.
 
+## Geschichten, Gute Nacht, Zähneputzen (v15)
+
+- **Geschichten mit Bild:** „Erzähl mir eine Geschichte von einem kleinen Drachen“ (oder Kachel 📖). KIRA sagt kurz „Ich male dir zuerst ein Bild“, malt ein buntes Bild zur Geschichte, zeigt es groß – und erzählt dann. Der Text steht nicht am Bildschirm (Kinder hören zu); „📝 Text“ zeigt ihn bei Bedarf, dauerhaft unter ⚙️ → Lieder & Bilder. „Wie geht es weiter?“ erzählt ein neues Kapitel mit neuem Bild. Nur eigene Figuren; alte Märchen dürfen nacherzählt werden. Die Bilder landen in „Meine Bilder“.
+- **🌙 Gute Nacht:** „Gute Nacht, Kira“ (Kind), „Schlafenszeit“ oder Kachel. Der Bildschirm wird dunkel, KIRA erzählt eine ruhige Geschichte mit den Namen der Kinder, danach spielt eine Spieluhr (Brahms-Wiegenlied, „Morgen kommt der Weihnachtsmann“-Melodie, eigene Sternenklänge) – Dauer einstellbar (Standard 15 Min.). Danach schläft die Eule und der Bildschirm darf ausgehen; morgens endet der Modus von selbst. Sagt ein Erwachsener „Gute Nacht“, wünscht KIRA nur eine gute Nacht.
+- **🪥 Zähneputzen:** „Zähne putzen“ oder Kachel. 2 Minuten mit Spieluhr („Alle meine Entchen“), großem Ring und den vier Ecken (oben links → oben rechts → unten links → unten rechts, alle 30 s angesagt). Danach gibt es einen ⭐ – die Sterne zählen je Kind und werden mit den Handys geteilt. „Kira stopp“ oder ⏹ beendet.
+- **📤 Bild an Mama/Papa:** „Schick mein Bild an Papa“ – oder 📤 im Ausmal-/Bild-Fenster. Über die Tablet-Zentrale kommt das Bild verschlüsselt in Papas KIRA-App (Galerie). Per ntfy: mit „Push-Inhalte privat halten“ nur der Hinweis, sonst das Bild direkt als Anhang in der ntfy-App (liegt dann bis zu einige Stunden auf dem ntfy-Server).
+- **⏰ Erinnerung für jemand anderen:** „Erinnere Papa um 17 Uhr an den Müll“ – klingelt um 17 Uhr am Tablet („Erinnerung für Papa“) und kommt auf Papas Handy (ntfy + KIRA-App). Andere Handys klingeln dafür nicht. „Erinnere mich …“ von einem erkannten Erwachsenen kommt ebenfalls auf dessen Handy.
+- **🦉 Mit der Eule spielen:** einmal antippen = sprechen, zweimal = Looping, mehrmals schnell = kitzeln („Hihi!“). Ab und zu taucht etwas zu essen auf (🫐🍓🍪 …): zur Eule ziehen – sie macht den Schnabel auf, mampft und bedankt sich. Nur antippen: die Eule fliegt selbst hin. Nach ein paar Snacks ist sie satt. Abschaltbar: ⚙️ → Ansicht → Futter-Spiel. KIRA weiß, dass sie am Bildschirm eine Eule ist.
+
 ## Malen, Bilder & Lieder
 
 - **Malen:** „Mal mir einen Drachen“ (bunt) oder „Mach mir ein Ausmalbild von einer Burg“. Ausmalbilder öffnen sich im Ausmal-Modus: Farbe wählen, Fläche antippen, ↩️ rückgängig, 🖨️ drucken. Alle Bilder liegen unter **🖍️ Ausmalen** auf der Startseite (am Gerät gespeichert, die letzten 24). Bekannte Figuren aus Filmen und Serien (Elsa, Bibi Blocksberg, Paw Patrol …) gehören den Studios – dafür malt KIRA eine eigene Figur zum Thema. Unter ⚙️ → **Lieder & Bilder → Malen mit** lässt sich ein stärkeres Modell für schönere Bilder wählen (kostet mehr).
@@ -214,6 +223,8 @@ css/kira.css          Gestaltung
 js/store.js           Einstellungen, Profile, Preise, Verbrauch, Budget
 js/ui.js              Chat, Dialoge, PIN, QR-Code
 js/voice.js           Spracherkennung, Aktivierungswort, Sprachausgabe, Töne
+js/story.js           Geschichten mit Bild, Gute Nacht, Spieluhr, Zähneputzen, Bild an die Eltern
+js/owl.js             die KIRA-Eule (Zustände, Flüge, Antippen, Futter-Spiel)
 js/voiceid.js         Stimmerkennung (MFCC + Stimmhöhe, nur lokal), Wer spricht?
 js/wakepv.js          Offline-Aktivierungswort (Picovoice Porcupine)
 js/calendar.js        Google-Familienkalender (über den Server)

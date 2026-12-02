@@ -560,7 +560,7 @@ ol.steps{padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:
 
 /* ================= v14: die KIRA-Eule ================= */
 .owl{position:fixed;left:0;top:0;z-index:58;width:var(--owl,120px);height:calc(var(--owl,120px) * 1.115);cursor:pointer;
-  transition:transform .9s cubic-bezier(.4,.1,.3,1),opacity .5s;will-change:transform;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  transition:opacity .5s;will-change:transform;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .owl.off{opacity:0;pointer-events:none}
 .owl.flying{pointer-events:none}
 .owl-float{position:relative;width:100%;height:100%;animation:owBob 2.8s ease-in-out infinite}
@@ -637,3 +637,73 @@ ol.steps{padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:
 @keyframes owZ{0%{transform:translateY(8px);opacity:0}30%{opacity:1}100%{transform:translateY(-16px);opacity:0}}
 @keyframes owBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
 @media (prefers-reduced-motion:reduce){.owl-float,.ow-wingL,.ow-wingR{animation:none!important}}
+
+/* ================= v15: Geschichten, Gute Nacht, Zähneputzen ================= */
+.story-card img{width:100%;max-height:340px;object-fit:contain;border-radius:14px;background:#fff;cursor:pointer;margin:8px 0}
+.story-card .row{display:flex;gap:8px;flex-wrap:wrap}
+.story-text{margin-top:10px;line-height:1.6;font-size:1.05rem}
+.story-text p{margin:0 0 .7em}
+.mv-story .mv-body{display:flex;flex-direction:column;align-items:center;gap:14px;overflow:auto}
+.story-pic{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+.story-pic svg{max-width:100%;max-height:100%;background:#fff;border-radius:22px;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+.story-nopic{font-size:9rem}
+.mv-story .story-text{max-width:900px;font-size:1.35rem;background:var(--surface);border-radius:16px;padding:16px 22px;max-height:38vh;overflow:auto}
+/* Gute Nacht */
+body.goodnight::after{content:"";position:fixed;inset:0;background:rgba(0,0,12,.45);pointer-events:none;z-index:57;transition:background 1.5s}
+body.gn-sleep::after{background:rgba(0,0,0,.94)}
+.mv-night{background:radial-gradient(900px 600px at 70% 20%,#1b2350,transparent 60%),#03040c!important}
+.mv-night .mv-body{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+.night-sky{position:absolute;inset:0;pointer-events:none}
+.night-sky i{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;opacity:.2;animation:nStar 4s ease-in-out infinite}
+@keyframes nStar{0%,100%{opacity:.15}50%{opacity:.9}}
+.night-moon{width:150px;height:150px;border-radius:50%;background:transparent;box-shadow:-34px 14px 0 0 #ffe7a0;filter:drop-shadow(0 0 26px rgba(255,231,160,.5));transform:translateX(20px) rotate(-12deg)}
+.night-hello{font-size:2.2rem;font-weight:800;color:#dfe6ff;text-align:center;z-index:1}
+.night-info{font-size:1.2rem;color:#9aa6d6;z-index:1}
+.night-pic{max-width:260px;max-height:200px;border-radius:16px;opacity:.55;z-index:1;background:#fff}
+/* Zähneputzen */
+.mv-brush .mv-body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+.brush-wrap{display:flex;gap:42px;align-items:center;justify-content:center;flex-wrap:wrap}
+.brush-ring{position:relative;width:min(44vh,340px);height:min(44vh,340px)}
+.brush-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.br-bg{fill:none;stroke:var(--surface2);stroke-width:16}
+.br-fg{fill:none;stroke:#5be3b8;stroke-width:16;stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+.br-time{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:4.2rem;font-weight:800;font-variant-numeric:tabular-nums}
+.brush-side{display:flex;flex-direction:column;align-items:center;gap:14px}
+.brush-mouth{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:250px;height:170px;padding:18px 22px;border-radius:110px 110px 130px 130px;background:#e86b7f;overflow:hidden;box-sizing:border-box}
+.bq{background:#fff;border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:2rem;opacity:.35;transition:all .3s}
+.bq.on{opacity:1;box-shadow:0 0 0 5px #ffd54a;transform:scale(1.05)}
+.br-part{font-size:2.4rem;font-weight:800}
+.br-tooth{font-size:4.5rem;position:relative}
+.br-brush{position:absolute;left:58%;top:18%;font-size:3.2rem;animation:brScrub .35s ease-in-out infinite alternate}
+@keyframes brScrub{from{transform:translateX(-18px) rotate(-12deg)}to{transform:translateX(14px) rotate(10deg)}}
+.br-kids{font-size:1.4rem;font-weight:700}
+.brush-done{display:flex;flex-direction:column;align-items:center;gap:10px}
+.bd-star{font-size:10rem;animation:bdPop .9s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes bdPop{from{transform:scale(.1) rotate(-90deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
+.bd-text{font-size:3rem;font-weight:900}
+.bd-sub{font-size:1.5rem;color:var(--muted)}
+.choice-list .btn.big{font-size:1.4rem;padding:16px 22px}
+/* Eule: Sprechblase, Kitzeln, Looping, Fressen, Futter */
+.owl-bubble{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin-bottom:6px;background:#fff;color:#16323a;font-weight:800;font-size:1.05rem;
+  padding:8px 14px;border-radius:18px;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.35);animation:owBubble .25s ease-out}
+.owl-bubble::after{content:"";position:absolute;left:50%;top:100%;margin-left:-8px;border:8px solid transparent;border-top-color:#fff}
+@keyframes owBubble{from{transform:translateX(-50%) scale(.6);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}
+.owl.tickle .owl-float{animation:owTickle .16s ease-in-out 8}
+@keyframes owTickle{0%,100%{transform:rotate(0)}25%{transform:rotate(-9deg) translateY(-3%)}75%{transform:rotate(9deg) translateY(-3%)}}
+.owl.loop .owl-float{animation:owLoop 1s cubic-bezier(.4,.1,.3,1)}
+@keyframes owLoop{0%{transform:translateY(0) rotate(0)}40%{transform:translateY(-45%) rotate(-200deg)}100%{transform:translateY(0) rotate(-360deg)}}
+.owl.loop .ow-wingL{animation:owFlyL .25s infinite}.owl.loop .ow-wingR{animation:owFlyR .25s infinite}
+.owl.s-eat .ow-eyes{opacity:0}
+.owl.s-eat .ow-joy,.owl.s-eat .ow-cheeks{opacity:.9}
+.owl.s-eat .ow-mouth{animation:owMouth .13s ease-in-out infinite alternate}
+.owl.s-eat .ow-jaw{animation:owJaw .13s ease-in-out infinite alternate}
+.owl.yum .ow-mouth{transform:scaleY(1)}
+.owl.yum .ow-jaw{transform:translateY(7px)}
+.owl.yum .ow-earL{transform:rotate(-10deg) scale(1.1)}.owl.yum .ow-earR{transform:rotate(10deg) scale(1.1)}
+.owl-snack{position:fixed;left:0;top:0;z-index:57;width:72px;height:72px;font-size:56px;line-height:72px;text-align:center;cursor:grab;touch-action:none;user-select:none;
+  filter:drop-shadow(0 6px 10px rgba(0,0,0,.4));animation:snPop .5s cubic-bezier(.2,1.6,.4,1)}
+.owl-snack::before{content:"";position:absolute;inset:-6px;border-radius:50%;background:radial-gradient(circle,rgba(255,236,150,.45),transparent 70%);animation:snGlow 1.6s ease-in-out infinite;z-index:-1}
+.owl-snack.drag{z-index:59;cursor:grabbing;font-size:64px}
+.owl-snack.eaten{transition:transform .4s ease-in,opacity .4s;opacity:0}
+@keyframes snPop{from{scale:.1;opacity:0}to{scale:1;opacity:1}}
+@keyframes snGlow{0%,100%{transform:scale(.85);opacity:.6}50%{transform:scale(1.15);opacity:1}}

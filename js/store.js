@@ -52,7 +52,7 @@ const DEFAULTS = {
   haUrl: "", haToken: "",
   budget: 10, budgetAction: "downgrade",
   pin: "",
-  bigView: true, splitView: true, localCommands: true, owl: true,
+  bigView: true, splitView: true, localCommands: true, owl: true, owlGame: true,
   motion: false, sleepMinutes: 30,
   radioVolume: 0.6, radioLast: "",
   briefing: false, briefingTime: "07:00", briefingDays: "all", briefingWaitMotion: true, briefingNews: false, briefingRadio: "",
@@ -72,7 +72,7 @@ const DEFAULTS = {
   // Tablet-Zentrale
   hubEnabled: false, hubClient: false, hubKey: "", hubTopic: "", pushPrivate: true,
   // Bilder & Lieder, Bildschirm
-  kidsSongListOnly: true, drawModel: "", nightSleep: false, parentNotes: true, sosNumbers: true
+  kidsSongListOnly: true, storyText: false, goodnightMin: 15, drawModel: "", nightSleep: false, parentNotes: true, sosNumbers: true
 };
 
 const store = {

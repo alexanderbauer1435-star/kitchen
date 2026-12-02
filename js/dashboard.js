@@ -43,7 +43,8 @@ setInterval(() => {
     return;
   }
   const idle = Number(S.idleMinutes) || 0;
-  if (idle > 0 && !busy && !listening && !micPending && !speaking && !wakeCapture && !recipeIsOpen() &&
+  if (idle > 0 && !busy && !listening && !micPending && !speaking && !wakeCapture && !recipeIsOpen() && !(typeof goodnightOn === "function" && goodnightOn()) &&
+      !(typeof brush !== "undefined" && brush) && !["story", "brush", "night", "color", "video"].includes(mediaKind) &&
       !$("settings").classList.contains("open") && !$("dialog").classList.contains("open") && !$("shop").classList.contains("open") &&
       ![...timers.values()].some(t => t.done) && Date.now() - lastActivity > idle * 60000) {
     dashOpen();

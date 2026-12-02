@@ -28,15 +28,15 @@ async function pickKid(title) {
 /* ---------------- Eltern benachrichtigen ----------------
    ntfy-Push an die Handys der Erwachsenen + verschlüsselt über die Tablet-Zentrale an offene KIRA-Handys.
    level: "info" (leiser Hinweis) · "call" (bitte kommen) · "alarm" (Notfall) */
-async function notifyParents(title, text, level, only) {
+async function notifyParents(title, text, level, only, extra) {
   const targets = only && only.length ? only : adultMembers();
   let topics = targets.map(memberTopic).filter(Boolean);
   if (!topics.length && S.ntfyTopic && level !== "info") topics = [S.ntfyTopic];   // ohne Personen-Kanäle: Familienkanal (nicht für leise Hinweise)
-  const o = level === "alarm" ? { priority: 5, tags: ["rotating_light"] } : level === "call" ? { priority: 5, tags: ["bell"] } : { priority: 3, tags: ["information_source"] };
+  const o = level === "alarm" ? { priority: 5, tags: ["rotating_light"] } : level === "call" ? { priority: 5, tags: ["bell"] } : level === "remind" ? { priority: 4, tags: ["alarm_clock"] } : { priority: 3, tags: ["information_source"] };
   let sent = 0;
   for (const t of topics) { try { await ntfyPublish(t, text, title, null, o); sent++; } catch (e) {} }
   if (typeof hubActive === "function" && hubActive()) {
-    const msg = { t: "alert", level, title, text, to: targets.map(m => m.id), member: (whoSpeaks() || {}).id || "" };
+    const msg = Object.assign({ t: "alert", level, title, text, to: targets.map(m => m.id), member: (whoSpeaks() || {}).id || "" }, extra || {});
     if (await hubSend(hubIsHub() ? "c" : "h", msg)) sent++;
   }
   return sent;
@@ -45,6 +45,18 @@ async function notifyParents(title, text, level, only) {
 let alertRing = null;
 function alertShow(o) {
   if (o.to && o.to.length && S.deviceRole === "phone" && !o.to.includes(S.deviceMember)) return;
+  if (o.level === "pic") { if (S.deviceRole === "phone") pictureReceive(o); return; }   // Bild von den Kindern
+  if (o.level === "remind") {                                // Erinnerung, die das Tablet für diese Person auslöst
+    const r = o.rid && reminders.find(x => x.id === o.rid);
+    if (r && r.fired) return;                                // hat hier schon geklingelt
+    if (r) { r.fired = true; remSave(); }
+    newGroup(); add("warn", "⏰ " + (o.text || o.title));
+    tone(880, 0.25, 0.5); setTimeout(() => tone(1175, 0.25, 0.5), 300); setTimeout(() => tone(880, 0.25, 0.5), 600);
+    if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    dialog("⏰ Erinnerung", [el("p", null, o.text || "")], [{ label: "Okay", value: 1, primary: true }]);
+    try { if ("Notification" in window && Notification.permission === "granted") new Notification("⏰ Erinnerung", { body: o.text || "", tag: "kira-remind" }); } catch (e) {}
+    return;
+  }
   if (o.level === "msg") {                                   // „Sag Papa, dass …“ – leise, aber sichtbar
     newGroup(); add("system", "📌 " + o.title + (o.text ? ": " + o.text : "")); tone(880, 0.12, 0.25); setTimeout(() => tone(1175, 0.12, 0.25), 150);
     if (navigator.vibrate) navigator.vibrate(200);

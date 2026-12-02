@@ -28,7 +28,7 @@ function noSleep(on) {
   } else if (noSleepVid && !noSleepVid.paused) noSleepVid.pause();
 }
 async function applyWakeLock() {
-  const want = S.keepAwake && S.deviceRole !== "phone" && !nightSleepNow() && document.visibilityState === "visible";
+  const want = S.keepAwake && S.deviceRole !== "phone" && !nightSleepNow() && !(typeof goodnightAsleep === "function" && goodnightAsleep()) && document.visibilityState === "visible";
   try {
     if (want) {
       if ("wakeLock" in navigator) {
