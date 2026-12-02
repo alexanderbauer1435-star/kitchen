@@ -46,7 +46,7 @@ const DEFAULTS = {
   openaiKey: "", openaiModel: "gpt-4o-mini-tts", openaiVoice: "coral",
   elevenKey: "", elevenVoice: "", elevenModel: "eleven_flash_v2_5",
   convo: false, keepAwake: true, webSearch: true,
-  wakeEnabled: false, wakeWord: "Kira", micPause: "auto",
+  wakeEnabled: false, wakeWord: "Kira", micPause: "auto", followUp: true,
   idleMinutes: 3, calendarUrl: "", photoSeconds: 30, nightDim: true, nightFrom: 22, nightTo: 6,
   todoistToken: "", todoistProject: "Einkauf",
   haUrl: "", haToken: "",

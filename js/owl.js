@@ -136,7 +136,7 @@ function owlStateNow() {
   if (["video", "camera"].includes(mediaKind) || document.body.classList.contains("print-media")) return "hidden";
   if ($("settings").classList.contains("open") || $("dialog").classList.contains("open")) return "hidden";
   if ((typeof goodnightAsleep === "function" && goodnightAsleep()) || $("dash").classList.contains("sleeping")) return "sleep";
-  if (listening || micPending || wakeCapture) return "listen";
+  if (listening || micPending || wakeCapture || (typeof wakeFollowActive === "function" && wakeFollowActive())) return "listen";
   if (Date.now() < owl.eatUntil) return "eat";
   if (speaking) return "speak";
   if (busy) return "think";

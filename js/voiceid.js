@@ -294,7 +294,7 @@ function vidLearn(id, feat, auto) {
 }
 
 /* Eingabe per Stimme: erst Sprecher bestimmen, dann wie gewohnt verarbeiten */
-function routeVoice(text) { try { vidIdentifyTurn(); } catch (e) { console.warn(e); } routeInput(text); }
+function routeVoice(text) { voiceTurnAt = Date.now(); try { vidIdentifyTurn(); } catch (e) { console.warn(e); } routeInput(text); }
 
 /* „Ich bin Lena“, „Hier ist Papa“, „Hier spricht Mama“ */
 function findMemberByName(name) {

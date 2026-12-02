@@ -282,11 +282,22 @@ let wakeRec = null, wakeCapture = null, wakeErrors = 0, wakeBlockedUntil = 0, wa
    bis man es aus- und einschaltet) oder lehnt einmalig ab („service-not-allowed“). */
 const WAKE_WATCH = { startMs: 6000, idleAndroid: 15000, idleDesktop: 75000, denyMs: 2500 };
 let wakeOkEver = false, wakeDenied = 0, wakeHangs = 0, wakeFatalAuto = 0;
+/* Nachfragen ohne „Kira“: Direkt nach einer gesprochenen Antwort darf man einfach weiterreden.
+   (Android startet die Erkennung nach jeder Antwort neu – ein sofort gesagtes „Kira“ geht dabei oft verloren.) */
+const FOLLOW = { ms: 8000 };
+let wakeFollowUntil = 0, voiceTurnAt = 0;
+function wakeFollowActive() { return Date.now() < wakeFollowUntil && S.wakeEnabled && !!wakeRec; }
+function wakeFollowStart() {
+  if (S.followUp === false || !S.wakeEnabled || (typeof pvWanted === "function" && pvWanted())) return;
+  wakeFollowUntil = Date.now() + FOLLOW.ms;
+  setTimeout(() => { if (wakeFollowActive() && !wakeCapture && !listening) setStatus("💬 Du kannst direkt weiterreden – ohne „" + (S.wakeWord || "Kira") + "“"); }, 600);
+  setTimeout(() => { if (!wakeFollowActive() && !wakeCapture && !busy && !speaking && !listening && /weiterreden/.test($("status").textContent)) setStatus(idleStatus()); }, FOLLOW.ms + 300);
+}
 
 function wakeVariants() {
   const w = norm(S.wakeWord || "Kira");
   const v = new Set([w]);
-  if (w === "kira") ["kyra", "kiera", "keira", "kirra", "kiara", "kiro", "kia", "kirah", "khira", "chira", "kiraa"].forEach(x => v.add(x));
+  if (w === "kira") ["kyra", "kiera", "keira", "kirra", "kiara", "kiro", "kia", "kirah", "khira", "chira", "kiraa", "kiri", "kierra", "ciara", "chiara", "kuhra", "gira", "hira", "tira", "kiehra", "kyrah", "kiraah"].forEach(x => v.add(x));
   return v;
 }
 /* Erkennt auch zusammengezogene Formen wie „Heikira“, „HeyKira“, „Kiras“ */
@@ -361,7 +372,7 @@ function wakeStart() {
     if (err && err !== "no-speech" && err !== "aborted") { wakeErrors++; wakeBlockedUntil = Date.now() + Math.min(30000, 2000 * wakeErrors); }
     else if (!err) wakeErrors = 0;
     renderWake();
-    setTimeout(wakeStart, err === "aborted" ? 400 : wakeCapture ? 60 : 250);   // Android beendet nach jedem Satz – sofort weiter zuhören
+    setTimeout(wakeStart, err === "aborted" ? 400 : wakeCapture || wakeFollowActive() || Date.now() < wakeFollowUntil ? 60 : !err ? 120 : 250);   // Android beendet nach jedem Satz – sofort weiter zuhören
   };
   try { r.start(); wakeRec = r; renderWake(); } catch (e) { wakeBlockedUntil = Date.now() + 3000; }
 }
@@ -419,6 +430,7 @@ setInterval(() => { wakeWatch(); if (!wakeRec || (pvWanted() && !recipeIsOpen())
 document.addEventListener("visibilitychange", () => { if (document.hidden) wakePause(); });
 
 function onWakeInterim(t) {
+  if (!wakeCapture && Date.now() < wakeFollowUntil) wakeFollowUntil = Math.max(wakeFollowUntil, Date.now() + 4000);   // spricht schon → Fenster offen halten
   if (wakeCapture) { setPartial((wakeCapture.parts.join(" ") + " " + t).trim()); if (wakeCapture.parts.length) armCapture(micPauseMs()); return; }
   if (t.trim().split(/\s+/).some(isWakeWord)) { setPartial("👂 …"); }
 }
@@ -429,8 +441,23 @@ function onWakeFinal(t) {
   if (recipeIsOpen() && t.trim().split(/\s+/).length <= 5 && recipeCommand(t)) { activity(); return; }
 
   const words = t.trim().split(/\s+/);
+  // „Ki ra“ → „Kira“: getrennt erkannte Silben zusammenführen
+  for (let i = 0; i < words.length - 1; i++) {
+    const j = words[i] + words[i + 1];
+    if (!isWakeWord(words[i]) && j.length <= 7 && isWakeWord(j)) { words.splice(i, 2, j); break; }
+  }
   const idx = words.findIndex(isWakeWord);
-  if (idx < 0) return;
+  if (idx < 0) {
+    // Nachfrage direkt nach einer Antwort – ohne Aktivierungswort
+    if (Date.now() < wakeFollowUntil + 1500 && (words.length >= 2 || /^(ja|nein|danke|weiter|nochmal|stopp|stop|genau|okay|ok)$/i.test(norm(t)))) {
+      wakeFollowUntil = 0; activity(); dashClose();
+      micLog("Nachfrage ohne Aktivierungswort: „" + t.trim() + "“");
+      vidMarkTurn(Date.now() - Math.min(6000, 1200 + 380 * words.length));
+      wakeCapture = { parts: [t.trim()], timer: null }; updateMic();
+      armCapture(micPauseMs()); setPartial(t.trim());
+    }
+    return;
+  }
   activity(); dashClose();
   vidMarkTurn(Date.now() - Math.min(6000, 1200 + 380 * words.length));
   let rest = words.slice(idx + 1).join(" ").replace(/^[,.!?\s]+/, "");
@@ -514,7 +541,11 @@ function speechSession(force) {
     },
     async end() {
       try { await chain; } catch (e) {}
-      if (my === speakToken && any) { speaking = false; updateMic(); radioDuck("speak", false); setTimeout(wakeStart, 250); }
+      if (my === speakToken && any) {
+        speaking = false; updateMic(); radioDuck("speak", false);
+        if (Date.now() - voiceTurnAt < 90000 && !(typeof storyCur !== "undefined" && storyCur)) wakeFollowStart();
+        setTimeout(wakeStart, 150);
+      }
     },
     get alive() { return my === speakToken; }
   };
