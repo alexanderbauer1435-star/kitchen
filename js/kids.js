@@ -90,8 +90,9 @@ async function sosOpen(kind, said) {
   const status = el("div", "sos-status", "📣 Ich gebe Mama und Papa Bescheid …");
   const steps = el("ol", "sos-steps"); k.steps.forEach(s => steps.appendChild(el("li", null, s)));
   const nums = el("div", "sos-nums");
-  const list = (S.country || "AT").toUpperCase() === "AT" ? k.nums : ["112"];
-  list.forEach(nr => { const a = el("a", "sos-num"); a.href = "tel:" + nr.replace(/\s/g, ""); a.append(el("b", null, nr), el("span", null, SOS_NUMBERS_AT[nr] || "Notruf")); nums.appendChild(a); });
+  // Nur Anzeige – KIRA wählt nie selbst und es gibt keine antippbaren Telefon-Links
+  const list = !S.sosNumbers ? [] : (S.country || "AT").toUpperCase() === "AT" ? k.nums : ["112"];
+  list.forEach(nr => { const a = el("div", "sos-num"); a.append(el("b", null, nr), el("span", null, SOS_NUMBERS_AT[nr] || "Notruf")); nums.appendChild(a); });
   const ok = mediaBtn("✅ Alles wieder gut", async () => { mediaClose(); await notifyParents("✅ Entwarnung", (who ? who.name + ": " : "") + "Alles wieder gut.", "call"); addSystem("✅ Entwarnung geschickt."); }, "primary");
   v.body.append(status, steps, nums, ok);
   speak(k.say + " " + k.steps.slice(0, 2).join(" "), true);

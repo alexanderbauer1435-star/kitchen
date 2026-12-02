@@ -72,7 +72,7 @@ const DEFAULTS = {
   // Tablet-Zentrale
   hubEnabled: false, hubClient: false, hubKey: "", hubTopic: "", pushPrivate: true,
   // Bilder & Lieder, Bildschirm
-  kidsSongListOnly: true, drawModel: "", nightSleep: false, parentNotes: true
+  kidsSongListOnly: true, drawModel: "", nightSleep: false, parentNotes: true, sosNumbers: true
 };
 
 const store = {
