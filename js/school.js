@@ -201,7 +201,7 @@ async function photoFor(kind) {
     pendingPhotoPrompt = PHOTO_PROMPTS.timetable(who);
   } else pendingPhotoPrompt = PHOTO_PROMPTS[kind] || null;
   ["school", "book", "pantry"].forEach(d => $(d) && $(d).classList.remove("open"));
-  unlockAudio(); $("photoInput").click();
+  photoTake();
 }
 async function photoMenu() {
   if (kidMode === "homework") return photoFor("homework");

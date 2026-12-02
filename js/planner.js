@@ -180,7 +180,7 @@ function importRecipeLink(url) {
 $("bookImportPhoto").addEventListener("click", () => {
   pendingPhotoPrompt = "Das ist ein Foto aus einem Kochbuch oder ein Rezeptzettel. Lies das Rezept vollständig ab – Titel, Portionen, alle Zutaten mit Mengen und die Schritte (kurz, je Schritt eine Tätigkeit, Wartezeiten als timer_minutes) – und speichere es mit recipe_book save. Unleserliches sinnvoll ergänzen und kurz sagen.";
   $("book").classList.remove("open");
-  $("photoInput").click();
+  photoTake();
 });
 
 /* ================= Erinnerungen ================= */

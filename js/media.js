@@ -28,6 +28,7 @@ function mediaOpen(kind, title) {
 function mediaClose() {
   if (!mediaEl) return;
   if (mediaKind === "video") videoTeardown();
+  if (mediaKind === "camera") camStop();
   if (mediaKind === "color" && colorState) colorSave();
   mediaEl.remove(); mediaEl = null; mediaKind = "";
   document.body.classList.remove("print-media");
@@ -320,9 +321,13 @@ async function videoPlay(items) {
   const box = el("div", "yt-box"), slot = el("div"); slot.id = "ytSlot"; box.appendChild(slot);
   const msg = el("div", "yt-msg"); msg.hidden = true;
   v.body.append(box, msg);
-  if (items.length > 1) v.tools.append(mediaBtn("⏮", () => videoGo(videoIdx - 1)), mediaBtn("⏭", () => videoGo(videoIdx + 1)));
-  v.tools.append(mediaBtn("🎵 Liste", songsOpen));
-  wakePause(); renderWake();
+  v.tools.append(
+    mediaBtn("🎤", () => { unlockAudio(); startListening(); }),
+    mediaBtn("🔀 Was anderes", () => videoOther()),
+    mediaBtn("🎵 Liste", songsOpen),
+    mediaBtn("⏹ Stopp", mediaClose, "primary"));
+  // Aktivierungswort: Picovoice hört weiter (stört die Musik nicht); die Google-Erkennung pausiert am Android-Tablet
+  setTimeout(() => { wakeStart(); renderWake(); }, 150);
   try { await ytLoad(); } catch (e) { videoFail(e.message); return true; }
   if (!videoIsOpen()) return true;
   ytPlayer = new window.YT.Player("ytSlot", {
@@ -365,9 +370,36 @@ function videoGo(i, auto) {
   try { ytPlayer.loadVideoById(cur.vid); } catch (e) {}
 }
 function videoNext() { videoGo(videoIdx + 1); }
+/* „Was anderes“: nächstes aus der Wiedergabeliste – sonst ein anderes Lied aus der Liste */
+function videoOther() {
+  if (!videoIsOpen()) return;
+  if (videoIdx + 1 < videoQueue.length) return videoGo(videoIdx + 1);
+  const cur = videoQueue[videoIdx] || {}, others = songs.filter(s => s.vid !== cur.vid);
+  if (!others.length) { setStatus("Es gibt noch kein anderes Lied in der Liste."); return; }
+  const s = others[Math.floor(Math.random() * others.length)];
+  videoQueue.push({ vid: s.vid, title: songName(s) });
+  videoGo(videoQueue.length - 1);
+}
+let videoUserPaused = false;
+/* Sprachbefehle, solange ein Lied läuft – ohne KI, sofort (auch mit „Kira“ davor) */
+function videoCommand(text) {
+  if (!videoIsOpen()) return false;
+  const w = norm(S.wakeWord || "Kira");
+  const n = norm(text).replace(new RegExp("^(hey |hallo |he )?" + w + "\\b[ ,]*"), "").replace(/\b(bitte|mal|jetzt|doch)\b/g, " ").replace(/\s+/g, " ").trim();
+  const ok = t => { setStatus(t); activity(); return true; };
+  if (/^(stopp?|stop|aus|ausmachen|mach aus|mach es aus|schalt aus|ende|schluss|halt|genug|aufhoren|hor auf|ruhe|sei still|beenden|fertig)$/.test(n)) { mediaClose(); return ok("Okay."); }
+  if (/^(pause|pausieren|anhalten|kurz stopp|warte)$/.test(n)) { try { ytPlayer.pauseVideo(); videoUserPaused = true; } catch (e) {} return ok("⏸ Pause – sag „weiter“."); }
+  if (videoUserPaused && /^(weiter|weiterspielen|weiter spielen|play|los|spiel weiter)$/.test(n)) { try { ytPlayer.playVideo(); videoUserPaused = false; } catch (e) {} return ok("▶ Weiter."); }
+  if (/^(was anderes|etwas anderes|was andres|ein anderes|ein anderes lied|anderes lied|anderes video|ein anderes video|nachstes|nachstes lied|nachstes video|naechstes|weiter|skip|neues lied|das nachste)$/.test(n)) { videoUserPaused = false; videoOther(); return ok("🔀 Was anderes."); }
+  if (/^(nochmal|noch mal|von vorne|nochmal von vorne)$/.test(n)) { try { ytPlayer.seekTo(0, true); ytPlayer.playVideo(); } catch (e) {} return ok("↩️ Von vorne."); }
+  if (/^(lauter|viel lauter|mach lauter)$/.test(n) || /^(leiser|viel leiser|mach leiser)$/.test(n)) {
+    try { const up = /lauter/.test(n), step = /viel/.test(n) ? 30 : 15, v = Math.max(5, Math.min(100, (ytPlayer.getVolume() || 60) + (up ? step : -step))); ytPlayer.setVolume(v); ytPlayer.unMute(); return ok("🔊 Lautstärke " + v + " %"); } catch (e) { return ok("Lautstärke geht gerade nicht."); }
+  }
+  return false;
+}
 function videoTeardown() {
   try { if (ytPlayer) ytPlayer.destroy(); } catch (e) {}
-  ytPlayer = null; videoQueue = []; videoDuckSet.clear(); videoDucked = false;
+  ytPlayer = null; videoQueue = []; videoDuckSet.clear(); videoDucked = false; videoUserPaused = false;
   setTimeout(() => { renderWake(); wakeStart(); }, 300);
 }
 /* Während KIRA zuhört oder spricht, pausiert das Video kurz */
@@ -376,7 +408,7 @@ function videoDuck(reason, on) {
   on ? videoDuckSet.add(reason) : videoDuckSet.delete(reason);
   try {
     if (videoDuckSet.size && !videoDucked && ytPlayer.getPlayerState() === 1) { ytPlayer.pauseVideo(); videoDucked = true; }
-    else if (!videoDuckSet.size && videoDucked) { videoDucked = false; ytPlayer.playVideo(); }
+    else if (!videoDuckSet.size && videoDucked) { videoDucked = false; if (!videoUserPaused && videoIsOpen()) ytPlayer.playVideo(); }
   } catch (e) {}
 }
 
@@ -433,7 +465,7 @@ function songLocal(text) {
   if (/\b(alle|meine|unsere) (lieder|songs)\b|\bliederliste\b/.test(t)) items = songs.slice();
   else { const s = songFind(text); if (s) items = [s]; }
   if (!items || !items.length) return false;
-  localReply(text, "🎵 " + (items.length > 1 ? items.length + " Lieder" : songName(items[0])));
+  newGroup(); add("user", text); add("assistant", "🎵 " + (items.length > 1 ? items.length + " Lieder" : songName(items[0])));   // nichts ansagen – das Lied startet gleich
   videoPlay(items);
   return true;
 }
@@ -478,3 +510,53 @@ async function songShareDialog(url) {
   if (v) videoPlay([songs.find(x => x.vid === vid) || { vid, title: name.value.trim() || "Video" }]);
   return true;
 }
+
+/* ---------------- Kamera direkt in KIRA ----------------
+   Früher öffnete das Foto die Kamera-App. Android beendet Chrome dabei oft im Hintergrund
+   („zu wenig Speicher für vorherige Operation“) und das Foto geht verloren.
+   Jetzt läuft die Kamera in KIRA selbst – kein App-Wechsel. */
+let camStream = null;
+function camStop() { if (camStream) { camStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} }); camStream = null; } }
+function photoPickFile() { unlockAudio(); $("photoPick").click(); }
+async function photoTake() {
+  unlockAudio();
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return photoPickFile();
+  const v = mediaOpen("camera", "📷 Foto");
+  const vid = el("video", "cam-video"); vid.muted = true; vid.playsInline = true; vid.autoplay = true; vid.setAttribute("playsinline", ""); vid.setAttribute("muted", "");
+  const hint = el("div", "cam-hint note", "Kamera startet …");
+  const shoot = el("button", "cam-shoot"); shoot.title = "Foto machen"; shoot.setAttribute("aria-label", "Foto machen"); shoot.disabled = true;
+  const gal = mediaBtn("🖼️ Galerie", () => { mediaClose(); photoPickFile(); });
+  const flip = mediaBtn("🔄 Andere Kamera", () => { facing = facing === "environment" ? "user" : "environment"; store.set("camFacing", facing); start(); });
+  const row = el("div", "cam-row"); row.append(gal, shoot, flip);
+  v.body.append(vid, hint, row);
+  let facing = store.get("camFacing", "environment");
+  const start = async () => {
+    camStop(); shoot.disabled = true;
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+      if (mediaKind !== "camera") { st.getTracks().forEach(t => t.stop()); return; }
+      camStream = st; vid.srcObject = st;
+      await vid.play().catch(() => {});
+      vid.classList.toggle("mirror", facing === "user");
+      hint.hidden = true; shoot.disabled = false;
+      try { const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput"); flip.hidden = cams.length < 2; } catch (e) {}
+    } catch (e) {
+      hint.hidden = false;
+      hint.textContent = e.name === "NotAllowedError" ? "KIRA darf die Kamera noch nicht benutzen. Oben in der Adressleiste auf das Schloss/Einstellungen tippen → Kamera erlauben. Oder ein Foto aus der Galerie nehmen."
+        : "Kamera nicht verfügbar (" + (e.message || e.name) + "). Du kannst ein Foto aus der Galerie nehmen.";
+    }
+  };
+  shoot.addEventListener("click", async () => {
+    if (!vid.videoWidth) return;
+    const sc = Math.min(1, 1568 / Math.max(vid.videoWidth, vid.videoHeight));   // reicht für Claude, spart Speicher
+    const c = document.createElement("canvas"); c.width = Math.round(vid.videoWidth * sc); c.height = Math.round(vid.videoHeight * sc);
+    c.getContext("2d").drawImage(vid, 0, 0, c.width, c.height);
+    v.root.classList.add("flash"); tone(1200, 0.05, 0.15);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+    c.width = c.height = 0;
+    mediaClose();
+    if (blob) photoSend(blob); else add("error", "⚠️ Foto konnte nicht gespeichert werden.");
+  });
+  start();
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden && mediaKind === "camera") mediaClose(); });

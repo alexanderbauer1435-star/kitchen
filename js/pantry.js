@@ -95,6 +95,6 @@ $("pantryCook").addEventListener("click", () => {
 $("pantryPhoto").addEventListener("click", () => {
   $("pantry").classList.remove("open");
   pendingPhotoPrompt = "Trag die Lebensmittel auf diesem Foto in den Vorrat ein – mit Menge, passendem Ort und Ablaufdatum, wenn lesbar (sonst eine übliche Haltbarkeit schätzen). Sag danach kurz, was du eingetragen hast.";
-  unlockAudio(); $("photoInput").click();
+  photoTake();
 });
 let pendingPhotoPrompt = null;

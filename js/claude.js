@@ -294,9 +294,8 @@ async function routeInput(text) {
   activity(); dashClose();
   if (recipe && text.trim().split(/\s+/).length <= 6 && recipeCommand(text)) { newGroup(); add("user", text); return; }
   const n = norm(text);
-  if (videoIsOpen() && /^(weiter|nachstes|nachstes lied|nachstes video|naechstes|skip)$/.test(n)) { videoNext(); return; }
+  if (videoCommand(text)) { newGroup(); add("user", text); return; }
   if (/^(stopp?|stop|ruhe|sei still|halt|aus|mach aus|danke das wars|danke das ist alles)$/.test(n)) {
-    if (mediaKind === "video") { mediaClose(); setStatus("Okay."); return; }
     const wasSpeaking = speaking; stopSpeaking(); stopAlarm();
     if (!wasSpeaking && radioIsOn()) radioStop();
     setStatus("Okay."); return;
@@ -447,16 +446,18 @@ function compactTurn(turn) {
 
 /* ---------------- Foto senden ---------------- */
 $("photoBtn").addEventListener("click", () => { unlockAudio(); photoMenu(); });
-$("photoInput").addEventListener("change", async e => {
-  const f = e.target.files && e.target.files[0]; e.target.value = "";
-  if (!f) return;
+async function photoSend(blob) {
   try {
-    const blob = await resizeImage(f, 1280, 0.8);
     const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
     const text = $("textInput").value.trim() || pendingPhotoPrompt || ""; $("textInput").value = ""; pendingPhotoPrompt = null;
     handleInput(text || (kidMode === "homework" ? "Hier ist meine Hausaufgabe. Hilf mir bitte beim ersten Schritt." : ""), { data, preview: URL.createObjectURL(blob) });
   } catch (err) { add("error", "⚠️ " + err.message); }
-});
+}
+["photoInput", "photoPick"].forEach(id => $(id).addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try { photoSend(await resizeImage(f, 1568, 0.85)); } catch (err) { add("error", "⚠️ " + err.message); }
+}));
 
 /* ---------------- Modelle ---------------- */
 async function fetchModels() {
