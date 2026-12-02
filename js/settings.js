@@ -91,7 +91,7 @@ $("saveBtn").addEventListener("click", () => {
   const pvChanged = o.wakeEngine !== S.wakeEngine || o.pvKey !== S.pvKey || o.pvSensitivity !== S.pvSensitivity || draftPvKeyword != null || o.wakeEnabled !== S.wakeEnabled;
   const ntfyChanged = o.ntfyTopic !== S.ntfyTopic || o.ntfyServer !== S.ntfyServer || o.ntfyListen !== S.ntfyListen;
   if (o.voiceTap && !S.voiceTap) S.voiceTapBroken = false;
-  if (o.ntfyServer && !/^https:\/\//.test(o.ntfyServer)) o.ntfyServer = "https://ntfy.sh";
+  if (o.ntfyServer && !/^https:\/\//.test(o.ntfyServer) && !/^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(o.ntfyServer)) o.ntfyServer = "https://ntfy.sh";
   Object.assign(S, o);
   if (draftPvKeyword != null) { S.pvKeyword = draftPvKeyword.data; S.pvKeywordName = draftPvKeyword.name; }
   // Stimmproben, die während der Bearbeitung angelernt wurden, nicht verlieren
@@ -237,6 +237,7 @@ $("clearChatBtn").addEventListener("click", () => { turns = []; chatInner.innerH
 /* ---------------- Familie (Profile + Stimmen) ---------------- */
 function renderProfilesEditor() {
   const box = $("profilesEditor"); box.innerHTML = "";
+  renderRoleButtons();
   draftProfiles.forEach((p, idx) => {
     const c = el("div", "profile-card" + (p.household ? " household" : "") + (p.kid ? " kid" : ""));
     c.appendChild(el("div", "pc-head", p.household ? "Gemeinsames Profil – gilt, wenn niemand erkannt wurde" : p.kid ? "Kind" : "Erwachsene Person"));
@@ -343,10 +344,31 @@ function renderPvStatus() {
 /* Gerät: Tablet oder Handy */
 $("sRole").addEventListener("change", showRoleFields);
 function showRoleFields() { $("roleMemberField").hidden = $("sRole").value !== "phone"; }
-function fillRoleMembers() {
-  const sel = $("sRoleMember"); sel.innerHTML = "";
-  members().forEach(m => { const o = el("option", null, m.emoji + " " + m.name); o.value = m.id; sel.appendChild(o); });
-  sel.value = S.deviceMember || (members()[0] || {}).id || "";
+function fillRoleMembers(selectId) {
+  const sel = $("sRoleMember"), list = (draftProfiles || S.profiles).filter(p => !p.household); sel.innerHTML = "";
+  list.forEach(m => { const o = el("option", null, m.emoji + " " + m.name + (m.kid ? " (Kind)" : "")); o.value = m.id; sel.appendChild(o); });
+  missingRoles(list).forEach(([n, e]) => { const o = el("option", null, e + " " + n + " – neu anlegen"); o.value = "__role:" + n; sel.appendChild(o); });
+  const o = el("option", null, "👤 Jemand anderes …"); o.value = "__new"; sel.appendChild(o);
+  sel.value = selectId || (list.some(m => m.id === S.deviceMember) ? S.deviceMember : (list[0] || {}).id || "");
+}
+/* „Handy von“: Papa, Mama, Oma, Opa oder jemand anderes direkt hier anlegen */
+$("sRoleMember").addEventListener("change", async () => {
+  const v = $("sRoleMember").value;
+  if (v !== "__new" && !v.startsWith("__role:")) return;
+  const role = v.startsWith("__role:") ? ROLE_PRESETS.find(r => r[0] === v.slice(7)) : null;
+  const x = role ? makeMember(role[0], role[1], false) : await askNewPerson();
+  if (!x) { fillRoleMembers(); return; }
+  draftProfiles.push(x); renderProfilesEditor(); fillRoleMembers(x.id);
+});
+function renderRoleButtons() {
+  const box = $("addRoles"); if (!box) return;
+  box.innerHTML = "";
+  missingRoles(draftProfiles || S.profiles).forEach(([n, e]) => {
+    const b = el("button", "btn", "＋ " + e + " " + n);
+    b.addEventListener("click", () => { draftProfiles.push(makeMember(n, e, false)); renderProfilesEditor(); fillRoleMembers($("sRoleMember").value); });
+    box.appendChild(b);
+  });
+  const hint = $("noAdultsHint"); if (hint) hint.hidden = (draftProfiles || S.profiles).some(p => !p.household && !p.kid);
 }
 
 /* ---------------- Wer spricht? (Kopfzeile) ---------------- */

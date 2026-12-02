@@ -151,7 +151,7 @@ Das Küchen-Tablet ist die Zentrale: Dort liegen alle gemeinsamen Daten und der 
 
 1. Am Tablet: ⚙️ → **Handys & Pinnwand** → **„📡 Tablet ist die Zentrale“** einschalten → Speichern.
 2. **📱 QR-Code für ein Handy** → am Handy mit der Kamera scannen → in Chrome öffnen → Person wählen → im Chrome-Menü **„Zum Startbildschirm hinzufügen“**.
-   Steht man selbst nicht in der Auswahl (z. B. Papa), **„👤 Ich bin nicht dabei – neu anlegen“** wählen: Name eingeben, „Erwachsen“ oder „Kind“ – das Tablet nimmt die Person automatisch in die Familie auf (gibt es den Namen schon, wird das Handy dieser Person zugeordnet).
+   Fehlen Papa, Mama, Oma oder Opa am Tablet, erscheinen sie trotzdem als Knöpfe (👨 Papa, 👩 Mama, 👵 Oma, 👴 Opa) – antippen genügt; für andere Namen „👤 Jemand anderes …“. Das Tablet nimmt die Person automatisch in die Familie auf (gibt es den Namen schon, wird das Handy dieser Person zugeordnet). Dasselbe geht später unter ⚙️ → „Handy von“ und am Tablet unter Familie mit „＋ Papa“, „＋ Mama“ …
 3. Fertig: Einkaufsliste, Wochenplan, Rezepte, Erinnerungen, Vorrat, Pinnwand, Gedächtnis, Stundenplan und Briefe sind auf allen Geräten gleich. Fragen am Handy beantwortet das Tablet – im Profil der Person, mit ihrem Budget (Kinder bleiben Kinder). Timer, Radio und Koch-Modus laufen direkt am Handy.
 
 **Gut zu wissen:**

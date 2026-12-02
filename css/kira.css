@@ -538,3 +538,5 @@ ol.steps{padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:
 .freeze-banner.go{background:rgba(60,200,120,.9);color:#fff}
 .plog-list{display:flex;flex-direction:column;gap:4px;margin:6px 0}
 .plog{font-size:.85rem;color:var(--muted)}
+.warn-note{background:rgba(255,170,0,.14);border:1px solid rgba(255,170,0,.4);border-radius:10px;padding:8px 10px}
+#addRoles:empty{display:none}

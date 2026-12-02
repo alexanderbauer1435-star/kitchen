@@ -207,6 +207,18 @@ $("ntfyTest").addEventListener("click", async () => {
 });
 
 /* Einrichtung am Handy über den Link aus dem QR-Code */
+/* Typische Familienrollen – zum schnellen Anlegen ohne Tippen */
+const ROLE_PRESETS = [["Papa", "👨"], ["Mama", "👩"], ["Oma", "👵"], ["Opa", "👴"]];
+function missingRoles(list) { return ROLE_PRESETS.filter(([n]) => !(list || []).some(m => norm(m.name) === norm(n))); }
+function makeMember(name, emoji, kid) {
+  return Object.assign(newMember(!!kid), { id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: String(name).trim().slice(0, 30), emoji: emoji || (kid ? "🧒" : "🧑") });
+}
+async function askNewPerson() {
+  const name = el("input"); name.placeholder = "z. B. Tante Eva oder Alex"; name.autocomplete = "given-name";
+  const kind = await dialog("👤 Wer bist du?", [el("p", "note", "Der Name, so wie die Familie dich ruft."), name],
+    [{ label: "Abbrechen", value: null }, { label: "🧒 Kind", value: () => name.value.trim() ? "kid" : null }, { label: "🧑 Erwachsen", value: () => name.value.trim() ? "adult" : null, primary: true }]);
+  return kind ? makeMember(name.value, null, kind === "kid") : null;
+}
 async function phoneSetupFromHash() {
   const m = location.hash.match(/^#setup=([A-Za-z0-9_-]+)/);
   if (!m) return false;
@@ -215,23 +227,19 @@ async function phoneSetupFromHash() {
   try { cfg = JSON.parse(unb64url(m[1])); } catch (e) { addSystem("⚠️ Der Einrichtungs-Link ist ungültig."); return false; }
   const box = el("div", "choice-list");
   let pick = await new Promise(resolve => {
-    (cfg.m || []).forEach(x => { const b = el("button", "btn", x.emoji + " " + x.name + (x.kid ? "" : " (erwachsen)")); b.addEventListener("click", () => { closeDialog(x.id); }); box.appendChild(b); });
-    const nw = el("button", "btn primary", "👤 Ich bin nicht dabei – neu anlegen"); nw.addEventListener("click", () => closeDialog("__new")); box.appendChild(nw);
+    (cfg.m || []).forEach(x => { const b = el("button", "btn", x.emoji + " " + x.name + (x.kid ? " (Kind)" : "")); b.addEventListener("click", () => { closeDialog(x.id); }); box.appendChild(b); });
+    missingRoles(cfg.m).forEach(([n, e]) => { const b = el("button", "btn", e + " " + n); b.addEventListener("click", () => closeDialog("__role:" + n)); box.appendChild(b); });
+    const nw = el("button", "btn", "👤 Jemand anderes …"); nw.addEventListener("click", () => closeDialog("__new")); box.appendChild(nw);
     const tab = el("button", "btn", "📟 Das ist ein weiteres Tablet"); tab.addEventListener("click", () => closeDialog("__tablet")); box.appendChild(tab);
     dialog("📱 KIRA einrichten", ["Wessen Gerät ist das?", box], [{ label: "Abbrechen", value: null }]).then(resolve);
   });
-  if (pick === "__new") {
-    const name = el("input"); name.placeholder = "z. B. Papa oder Alex"; name.autocomplete = "given-name";
-    const kind = await dialog("👤 Wer bist du?", [el("p", "note", "Dein Name, so wie die Familie dich ruft. Das Küchen-Tablet nimmt dich automatisch in die Familie auf."), name],
-      [{ label: "Abbrechen", value: null }, { label: "🧒 Kind", value: () => name.value.trim() ? "kid" : null }, { label: "🧑 Erwachsen", value: () => name.value.trim() ? "adult" : null, primary: true }]);
-    if (!kind) return false;
-    const nm = name.value.trim().slice(0, 30), same = (cfg.m || []).find(x => norm(x.name) === norm(nm));
+  if (pick && (pick === "__new" || pick.startsWith("__role:"))) {
+    const role = pick.startsWith("__role:") ? ROLE_PRESETS.find(r => r[0] === pick.slice(7)) : null;
+    const x = role ? makeMember(role[0], role[1], false) : await askNewPerson();
+    if (!x) return false;
+    const same = (cfg.m || []).find(y => norm(y.name) === norm(x.name));
     if (same) pick = same.id;
-    else {
-      const x = Object.assign(newMember(kind === "kid"), { id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: nm, emoji: kind === "kid" ? "🧒" : "🧑" });
-      cfg.m = (cfg.m || []).concat([{ id: x.id, name: x.name, emoji: x.emoji, kid: x.kid, aliases: "", model: x.model, web: x.web, budget: x.budget }]);
-      pick = x.id;
-    }
+    else { cfg.m = (cfg.m || []).concat([{ id: x.id, name: x.name, emoji: x.emoji, kid: x.kid, aliases: "", model: x.model, web: x.web, budget: x.budget }]); pick = x.id; }
   }
   if (!pick) return false;
   const profiles = S.profiles.filter(p => p.household).concat((cfg.m || []).map(x => Object.assign({ prompt: x.kid ? KID_PROMPT : "", ha: false, voice: { s: [] } }, memberById(x.id) || {}, x)));

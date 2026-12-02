@@ -420,6 +420,7 @@ function hubStart() {
   if (!Object.keys(hubSnap).length) hubSnapAll();
   hubListen(); renderHubStatus(); if ($("annBtn")) $("annBtn").hidden = !hubIsClient();
   document.body.classList.toggle("hub-relay", hubRelay());   // Kosten & Modell laufen am Tablet
+  if (hubIsClient()) setTimeout(hubHello, 1200);             // gleich beim Tablet melden (z. B. nach Wechsel der Person)
 }
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (hubFlushTimer) { clearTimeout(hubFlushTimer); hubFlushTimer = null; hubFlush(); } }
