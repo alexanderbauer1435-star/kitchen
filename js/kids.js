@@ -45,6 +45,12 @@ async function notifyParents(title, text, level, only) {
 let alertRing = null;
 function alertShow(o) {
   if (o.to && o.to.length && S.deviceRole === "phone" && !o.to.includes(S.deviceMember)) return;
+  if (o.level === "msg") {                                   // „Sag Papa, dass …“ – leise, aber sichtbar
+    newGroup(); add("system", "📌 " + o.title + (o.text ? ": " + o.text : "")); tone(880, 0.12, 0.25); setTimeout(() => tone(1175, 0.12, 0.25), 150);
+    if (navigator.vibrate) navigator.vibrate(200);
+    try { if ("Notification" in window && Notification.permission === "granted") new Notification(o.title, { body: o.text || "", tag: "kira-msg" }); } catch (e) {}
+    return;
+  }
   const loud = o.level !== "info";
   newGroup(); add(loud ? "warn" : "system", (o.level === "alarm" ? "🚨 " : o.level === "call" ? "🔔 " : "ℹ️ ") + o.title + (o.text ? " – " + o.text : ""));
   if (loud) {

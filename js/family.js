@@ -100,7 +100,14 @@ async function toolFamilyMessage(input) {
     const body = S.pushPrivate && (hubIsHub() || syncReady()) ? "Neue Nachricht" + (from ? " von " + from : "") + " – in KIRA ansehen" : input.text;
     for (const tp of rc.topics) { try { await ntfyPublish(tp, body, "📌 " + (from ? "Von " + from : "Von KIRA") + (rc.label !== "alle" ? " an " + rc.label : ""), n.id); pushed++; } catch (e) { pushErr = e.message; } }
   }
-  return { ok: true, pinnwand: true, an: rc.label, push: pushed ? "an " + pushed + " Kanal/Kanäle gesendet" : (S.ntfyTopic ? "Push fehlgeschlagen: " + pushErr : "kein Push eingerichtet, nur Pinnwand"), unbekannt: rc.unknown || undefined };
+  // zusätzlich verschlüsselt über die Tablet-Zentrale an offene KIRA-Handys (mit vollem Text)
+  let viaHub = false;
+  if (input.push !== false && typeof hubActive === "function" && hubActive()) {
+    const names = rc.names || (rc.label === "alle" ? members().map(m => m.name) : []);
+    const to = names.map(findMemberByName).filter(Boolean).filter(m => !from || m.name !== from).map(m => m.id);
+    if (to.length) viaHub = await hubSend(hubIsHub() ? "c" : "h", { t: "alert", level: "msg", title: "Von " + (from || "KIRA") + (rc.label !== "alle" ? " an " + rc.label : ""), text: input.text, to });
+  }
+  return { ok: true, pinnwand: true, an: rc.label, push: pushed ? "an " + pushed + " Kanal/Kanäle gesendet" : viaHub ? "an die KIRA-Handys geschickt" : (S.ntfyTopic ? "Push fehlgeschlagen: " + pushErr : "kein Push eingerichtet, nur Pinnwand"), unbekannt: rc.unknown || undefined };
 }
 const T_NOTES = { name: "pinboard",
   description: "Pinnwand lesen oder aufräumen: list (offene Nachrichten), done (id oder text-Teil → als erledigt markieren), clear (alle erledigt).",
@@ -275,4 +282,22 @@ function sharedRecipeFromUrl() {
   if (!url) return null;
   history.replaceState(null, "", location.pathname);
   return url;
+}
+
+/* Handy: Benachrichtigungen auch bei geschlossener KIRA → ntfy-App mit dem eigenen Kanal */
+function ntfySubLink(topic, label) {
+  const host = (S.ntfyServer || "https://ntfy.sh").replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  return "ntfy://" + host + "/" + encodeURIComponent(topic) + "?display=" + encodeURIComponent(label || "KIRA");
+}
+function myNtfyTopic() { const me = memberById(S.deviceMember); return me && S.ntfyTopic ? memberTopic(me) : ""; }
+function renderNtfySub() {
+  const box = $("ntfySubBox"); if (!box) return;
+  box.innerHTML = "";
+  const t = S.deviceRole === "phone" ? myNtfyTopic() : "";
+  if (!t) return;
+  box.append(el("p", "note", "📲 Damit Nachrichten auch ankommen, wenn KIRA am Handy zu ist: kostenlose App „ntfy“ installieren (Play Store / App Store), dann hier tippen – oder in ntfy „+“ → Kanal: " + t));
+  const a = el("a", "btn primary", "📲 In der ntfy-App abonnieren"); a.href = ntfySubLink(t, "KIRA – " + ((memberById(S.deviceMember) || {}).name || ""));
+  a.addEventListener("click", () => store.set("ntfySubDone", true));
+  const c = el("button", "btn", "Kanal kopieren"); c.addEventListener("click", () => { try { navigator.clipboard.writeText(t); addSystem("📋 Kanal kopiert: " + t); } catch (e) {} });
+  const row = el("div", "row"); row.append(a, c); box.appendChild(row);
 }

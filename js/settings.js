@@ -42,7 +42,7 @@ async function openSettings() {
   $("originHint").textContent = location.origin;
   draftProfiles = JSON.parse(JSON.stringify(S.profiles));
   draftPvKeyword = null;
-  renderProfilesEditor(); fillRoleMembers(); showWakeFields(); showRoleFields(); renderPvStatus(); renderMemory(); fillMemoryAbout(); renderHubStatus(); renderSongs(); renderAwake(); renderParentLog();
+  renderProfilesEditor(); fillRoleMembers(); showWakeFields(); showRoleFields(); renderPvStatus(); renderMemory(); fillMemoryAbout(); renderHubStatus(); renderSongs(); renderAwake(); renderParentLog(); renderNtfySub();
   $("notifPerm").hidden = !("Notification" in window) || Notification.permission === "granted";
   $("hubRow").hidden = S.deviceRole === "phone"; $("annBtn").hidden = !hubIsClient(); $("hubReset").hidden = !hubIsHub();
   $("sVoiceTrust").value = String(S.voiceTrust); $("sPvSens").value = String(S.pvSensitivity);
@@ -312,6 +312,7 @@ $("sosTest").addEventListener("click", async () => {
 });
 $("notifPerm").addEventListener("click", async () => { try { await Notification.requestPermission(); } catch (e) {} $("notifPerm").hidden = Notification.permission === "granted"; });
 $("wishParents").addEventListener("click", () => { closeSettings(); wishesOpen(); });
+$("xmasFind").addEventListener("click", () => { closeSettings(); xmasFinder(); });
 $("songAddBtn").addEventListener("click", () => {
   const vid = ytId($("songUrl").value);
   if (!vid) { infoDialog("Kein YouTube-Link", ["Bitte einen Link wie https://youtu.be/… oder https://www.youtube.com/watch?v=… einfügen."]); return; }

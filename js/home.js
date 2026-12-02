@@ -46,7 +46,8 @@ function homeTiles() {
     ["🗓", "Wochenplan", todayDish ? "Heute: " + todayDish : "Essen planen", () => openDrawer("plan")]
   ].concat(calReady() ? [["🔔", "Erinnerungen", rem ? rem + " geplant" : "Alarm hier am Tablet", () => openDrawer("remind")]] : [])
    .concat([["🥫", "Vorrat", exp ? "⚠️ " + exp + " läuft bald ab" : pantry.length + " Sachen", () => openDrawer("pantry")]])
-   .concat(hubIsClient() ? [["📢", "Durchsage", "In der Küche laut sagen", hubAnnounce]] : []));
+   .concat(hubIsClient() ? [["📢", "Durchsage", "In der Küche laut sagen", hubAnnounce], ["⏹", "Küche: Musik aus", "Stoppt Lied, Video oder Radio am Tablet", () => kitchenCmd("Musik in der Küche aus")]] : [])
+   .concat(hubIsClient() && myNtfyTopic() && !store.get("ntfySubDone", false) ? [["📲", "Benachrichtigungen", "Auch wenn KIRA zu ist (ntfy-App)", () => { openSettings(); setTimeout(() => { const d = [...document.querySelectorAll("#settings details")].find(x => /Handys/.test(x.querySelector("summary").textContent)); if (d) { d.open = true; $("ntfySubBox").scrollIntoView(); } }, 200); }]] : []));
 }
 const HOME_EXAMPLES = ["Was braucht Lena morgen?", "Merk dir: Max mag keine Pilze", "Was steht morgen an?", "Sag den Kindern, das Essen ist fertig", "Setz Milch auf die Einkaufsliste", "Ich will Kaiserschmarrn machen",
   "Trag Freitag um 15 Uhr Zahnarzt für Lena ein", "Timer 8 Minuten für die Eier", "Erinnere mich um 17 Uhr an den Elternabend", "Plan uns die Woche", "Spiel Ö3", "Wie wird das Wetter morgen?"];

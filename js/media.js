@@ -258,14 +258,55 @@ function mediaRender(att) {
 const SONG_SEED = [["uQ7LjdPp8s0", "Wunschknopf"], ["cZGE8eaOGEY", ""], ["6bE_MM8awYo", ""], ["L0MK7qz13bU", ""], ["yebNIHKAC4A", ""]];
 let songs = store.get("songs", null);
 if (!Array.isArray(songs)) { songs = SONG_SEED.map(([vid, alias], i) => ({ id: "s" + vid, vid, title: "", alias, ts: Date.now() + i })); store.set("songs", songs); }
+/* Wunschknopf: jede Folge = ein Lied + eine Geschichte → als Serie mit Teilen */
+const SONG_SERIES_SEED = [["uQ7LjdPp8s0", 1], ["WZws7p35CD8", 2], ["WuswnhV0L_g", 3]];
+if (!store.get("songsV2", false)) {
+  SONG_SERIES_SEED.forEach(([vid, part]) => {
+    let s = songs.find(x => x.vid === vid);
+    if (!s) { s = { id: "s" + vid, vid, title: "", alias: "", ts: Date.now() + part }; songs.push(s); }
+    s.series = "Wunschknopf"; s.part = part; if (!s.alias || s.alias === "Wunschknopf") s.alias = "Wunschknopf Teil " + part;
+  });
+  store.set("songs", songs); store.set("songsV2", true);
+}
 function songsSave() { store.set("songs", songs); markDirty("songs"); renderSongs(); }
+const XMAS = s => s.tag === "weihnachten";
+/* Teil-Nummer aus „Teil 2“, „den zweiten“, „Wunschknopf 3“ … */
+function partFromText(q) {
+  const t = norm(q), m = t.match(/\b(\d{1,2})\b/);
+  if (m) return +m[1];
+  const w = [["eins|erste[nrs]?|ersten", 1], ["zwei|zweite[nrs]?", 2], ["drei|dritte[nrs]?", 3], ["vier|vierte[nrs]?", 4], ["funf|fuenf|funfte[nrs]?", 5], ["sechs|sechste[nrs]?", 6]];
+  for (const [re, n] of w) if (new RegExp("\\b(" + re + ")\\b").test(t)) return n;
+  return 0;
+}
+/* Was soll gespielt werden? Serien: gewünschter Teil, sonst der nächste nach dem zuletzt gehörten */
+function songPick(q) {
+  const t = norm(q);
+  if (/\b(weihnachtslied\w*|weihnachtsmusik|adventlied\w*|christkindlied\w*|nikololied\w*)\b/.test(t)) {
+    const xs = songs.filter(XMAS); if (!xs.length) return [];
+    return /\b(zufall\w*|zufallig|mix|durcheinander|gemischt)\b/.test(t) ? xs.sort(() => Math.random() - 0.5) : xs;
+  }
+  const s = songFind(q); if (!s) return null;
+  if (!s.series) return [s];
+  const parts = songs.filter(x => x.series === s.series).sort((a, b) => (a.part || 0) - (b.part || 0));
+  const n = partFromText(q);
+  if (n) return [parts.find(x => x.part === n) || s];
+  if (/\b(von vorne|von anfang|anfang)\b/.test(t)) return [parts[0]];
+  const last = (store.get("seriesLast", {})[s.series]) || 0;
+  if (/\b(nochmal|gleiche\w*|letzte\w*|wieder)\b/.test(t) && last) return [parts.find(x => x.part === last) || parts[0]];
+  return [parts.find(x => (x.part || 0) > last) || parts[0]];
+}
+function seriesMark(it) {
+  const s = it && songs.find(x => x.vid === it.vid);
+  if (s && s.series) { const l = store.get("seriesLast", {}); l[s.series] = s.part || 0; store.set("seriesLast", l); }
+}
 SYNC_COLS.songs = { get: () => songs, set: v => { songs = v; store.set("songs", songs); renderSongs(); } };
 function ytId(s) { const m = String(s || "").match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/); return m ? m[1] : null; }
-function songName(s) { return s.title || s.alias || "Lied"; }
-function songAdd(vid, title) {
+function songName(s) { return (s.series ? s.series + " · Teil " + s.part : "") || s.title || s.alias || "Lied"; }
+function songAdd(vid, title, tag) {
   let s = songs.find(x => x.vid === vid);
-  if (s) { if (title && !s.alias) { s.alias = title; songsSave(); } return s; }
+  if (s) { if ((title && !s.alias) || (tag && s.tag !== tag)) { if (title && !s.alias) s.alias = title; if (tag) s.tag = tag; songsSave(); } return s; }
   s = { id: "s" + vid, vid, title: "", alias: title || "", ts: Date.now() };
+  if (tag) s.tag = tag;
   songs.push(s); songsSave(); songTitles();
   return s;
 }
@@ -320,7 +361,7 @@ async function videoPlay(items) {
   stopSpeaking();
   if (radioIsOn()) radioStop();
   const v = mediaOpen("video", "🎵 " + songName(items[0]));
-  videoQueue = items; videoIdx = 0; videoDuckSet.clear(); videoDucked = false;
+  videoQueue = items; videoIdx = 0; videoDuckSet.clear(); videoDucked = false; seriesMark(items[0]);
   const box = el("div", "yt-box"), slot = el("div"); slot.id = "ytSlot"; box.appendChild(slot);
   const msg = el("div", "yt-msg"); msg.hidden = true;
   v.body.append(box, msg);
@@ -369,6 +410,7 @@ function videoGo(i, auto) {
   if (i >= videoQueue.length || i < 0) { if (auto) setTimeout(() => { if (videoIsOpen()) mediaClose(); }, 1200); return; }
   videoIdx = i;
   const cur = videoQueue[i], m = mediaEl.querySelector(".yt-msg"); if (m) m.hidden = true;
+  seriesMark(cur);
   mediaEl.querySelector(".mv-bar h2").textContent = "🎵 " + songName(cur);
   try { ytPlayer.loadVideoById(cur.vid); } catch (e) {}
 }
@@ -390,7 +432,8 @@ function videoCommand(text) {
   const w = norm(S.wakeWord || "Kira");
   const n = norm(text).replace(new RegExp("^(hey |hallo |he )?" + w + "\\b[ ,]*"), "").replace(/\b(bitte|mal|jetzt|doch)\b/g, " ").replace(/\s+/g, " ").trim();
   const ok = t => { setStatus(t); activity(); return true; };
-  if (/^(stopp?|stop|aus|ausmachen|mach aus|mach es aus|schalt aus|ende|schluss|halt|genug|aufhoren|hor auf|ruhe|sei still|beenden|fertig)$/.test(n)) { mediaClose(); return ok("Okay."); }
+  if (/^(stopp?|stop|aus|ausmachen|mach aus|mach es aus|schalt aus|ende|schluss|halt|genug|aufhoren|hor auf|ruhe|sei still|beenden|fertig)$/.test(n)
+    || /^((mach|schalt) )?((die|das|den) )?(musik|video|lied|youtube|fernseher) (aus|stopp|stop|beenden|ausmachen|abschalten)$/.test(n)) { mediaClose(); return ok("Okay."); }
   if (/^(pause|pausieren|anhalten|kurz stopp|warte)$/.test(n)) { try { ytPlayer.pauseVideo(); videoUserPaused = true; } catch (e) {} return ok("⏸ Pause – sag „weiter“."); }
   if (videoUserPaused && /^(weiter|weiterspielen|weiter spielen|play|los|spiel weiter)$/.test(n)) { try { ytPlayer.playVideo(); videoUserPaused = false; } catch (e) {} return ok("▶ Weiter."); }
   if (/^(was anderes|etwas anderes|was andres|ein anderes|ein anderes lied|anderes lied|anderes video|ein anderes video|nachstes|nachstes lied|nachstes video|naechstes|weiter|skip|neues lied|das nachste)$/.test(n)) { videoUserPaused = false; videoOther(); return ok("🔀 Was anderes."); }
@@ -425,7 +468,7 @@ function toolVideo(input, remote) {
     if (p.kid) return { fehler: "Die Liederliste ändern nur Erwachsene." };
     if (a === "add") {
       const vid = ytId(input.url); if (!vid) return { fehler: "Kein gültiger YouTube-Link" };
-      songAdd(vid, input.title || ""); return { gespeichert: input.title || "Video" };
+      songAdd(vid, input.title || "", input.tag === "weihnachten" || /weihnacht|advent|christkind|nikolo/i.test(input.title || "") ? "weihnachten" : ""); return { gespeichert: input.title || "Video" };
     }
     const s = songFind(input.query || input.title || ""); if (!s) return { fehler: "Nicht in der Liederliste" };
     songs = songs.filter(x => x !== s); songsSave(); return { entfernt: songName(s) };
@@ -439,7 +482,8 @@ function toolVideo(input, remote) {
     const s = songs.find(x => x.vid === vid);
     if (!s && p.kid && S.kidsSongListOnly) return { fehler: "Kinder hören nur Lieder aus der Liederliste. Mama oder Papa können das Lied hinzufügen." };
     items = [s || { vid, title: String(input.title || "Video").slice(0, 120) }];
-  } else { const s = songFind(q); if (s) items = [s]; }
+  } else items = songPick(q) || [];
+  if (!items.length && /weihnacht|advent|christkind|nikolo/i.test(q)) return { gefunden: false, hinweis: "Noch keine Weihnachtslieder in der Liste. Mama oder Papa können welche hinzufügen: in der YouTube-App „Teilen → KIRA“ und „🎄 Weihnachtslied“ wählen." };
   if (!items.length) return {
     gefunden: false, liste: songs.map(songName).slice(0, 40),
     hinweis: p.kid || !p.web ? "Nicht in der Liederliste. Sag freundlich, dass Mama oder Papa das Lied in der YouTube-App mit „Teilen → KIRA“ hinzufügen können."
@@ -467,7 +511,8 @@ function songLocal(text) {
   if (/\b(radio|sender|o3|fm4|o1|kronehit|ausmal\w*|mal|male|malen|bild|bilder|foto|fotos|zeichne\w*|quiz|spiel mit|spielen wir|geschichte)\b/.test(t)) return false;
   let items = null;
   if (/\b(alle|meine|unsere) (lieder|songs)\b|\bliederliste\b/.test(t)) items = songs.slice();
-  else { const s = songFind(text); if (s) items = [s]; }
+  else items = songPick(text);
+  if (items && !items.length) { newGroup(); add("user", text); add("assistant", "🎄 Es sind noch keine Weihnachtslieder in der Liste. Mama oder Papa können welche hinzufügen."); return true; }
   if (!items || !items.length) return false;
   newGroup(); add("user", text); add("assistant", "🎵 " + (items.length > 1 ? items.length + " Lieder" : songName(items[0])));   // nichts ansagen – das Lied startet gleich
   videoPlay(items);
@@ -479,12 +524,15 @@ function songsOpen() {
   const v = mediaOpen("songs", "🎵 Unsere Lieder");
   const grid = el("div", "gallery songs-grid");
   if (!songs.length) grid.append(el("p", "note", "Noch keine Lieder. In der YouTube-App bei einem Video auf „Teilen“ → „KIRA“ tippen."));
-  songs.forEach(s => {
+  const xmasTime = new Date().getMonth() === 11 || (new Date().getMonth() === 10 && new Date().getDate() > 20);
+  const ordered = songs.slice().sort((a, b) => (xmasTime ? (XMAS(b) ? 1 : 0) - (XMAS(a) ? 1 : 0) : 0) || ((a.series || "") > (b.series || "") ? 1 : (a.series || "") < (b.series || "") ? -1 : (a.part || 0) - (b.part || 0)));
+  ordered.forEach(s => {
     const c = el("button", "g-item"), img = el("img"); img.src = "https://i.ytimg.com/vi/" + s.vid + "/mqdefault.jpg"; img.alt = ""; img.loading = "lazy";
-    c.append(img, el("span", "g-title", songName(s)));
+    c.append(img, el("span", "g-title", (XMAS(s) ? "🎄 " : s.series ? "📖 " : "") + songName(s)));
     c.addEventListener("click", () => videoPlay([s]));
     grid.appendChild(c);
   });
+  if (songs.some(XMAS)) v.tools.append(mediaBtn("🎄 Weihnachtslieder", () => videoPlay(songs.filter(XMAS))));
   if (songs.length > 1) v.tools.append(mediaBtn("▶ Alle", () => videoPlay(songs.slice())), mediaBtn("🔀", () => videoPlay(songs.slice().sort(() => Math.random() - 0.5))));
   v.body.appendChild(grid);
 }
@@ -498,10 +546,11 @@ function renderSongs() {
     const name = el("input"); name.value = s.alias || ""; name.placeholder = s.title || "Name, unter dem die Kinder es rufen";
     name.title = s.title || "";
     name.addEventListener("change", () => { s.alias = name.value.trim(); songsSave(); });
-    const info = el("div", "song-info"); info.append(el("div", "song-title", s.title || "(Titel wird geladen …)"), name);
+    const info = el("div", "song-info"); info.append(el("div", "song-title", (s.series ? "📖 " + s.series + " · Teil " + s.part + " – " : "") + (s.title || "(Titel wird geladen …)")), name);
+    const xm = el("button", "btn" + (XMAS(s) ? " on" : ""), "🎄"); xm.title = "Weihnachtslied"; xm.addEventListener("click", () => { s.tag = XMAS(s) ? "" : "weihnachten"; songsSave(); });
     const play = el("button", "btn", "▶"); play.addEventListener("click", () => { closeSettings(); videoPlay([s]); });
     const del = el("button", "btn danger", "🗑"); del.addEventListener("click", () => { songs = songs.filter(x => x !== s); songsSave(); });
-    row.append(img, info, play, del);
+    row.append(img, info, xm, play, del);
     box.appendChild(row);
   });
 }
@@ -509,8 +558,8 @@ async function songShareDialog(url) {
   const vid = ytId(url); if (!vid) return false;
   const name = el("input"); name.placeholder = "z. B. Wunschknopf";
   const v = await dialog("🎵 Lied für KIRA speichern", [el("p", "note", "Unter welchem Namen sollen die Kinder es rufen können? (Optional – der YouTube-Titel geht auch.)"), name],
-    [{ label: "Nur abspielen", value: "play" }, { label: "Speichern", value: () => "save", primary: true }]);
-  if (v === "save") { songAdd(vid, name.value.trim()); addSystem("🎵 In der Liederliste gespeichert" + (name.value.trim() ? ": „" + name.value.trim() + "“" : "") + "."); }
+    [{ label: "Nur abspielen", value: "play" }, { label: "🎄 Weihnachtslied", value: () => "xmas" }, { label: "Speichern", value: () => "save", primary: true }]);
+  if (v === "save" || v === "xmas") { songAdd(vid, name.value.trim(), v === "xmas" ? "weihnachten" : ""); addSystem((v === "xmas" ? "🎄 Als Weihnachtslied" : "🎵 In der Liederliste") + " gespeichert" + (name.value.trim() ? ": „" + name.value.trim() + "“" : "") + "."); }
   if (v) videoPlay([songs.find(x => x.vid === vid) || { vid, title: name.value.trim() || "Video" }]);
   return true;
 }
@@ -564,3 +613,26 @@ async function photoTake() {
   start();
 }
 document.addEventListener("visibilitychange", () => { if (document.hidden && mediaKind === "camera") mediaClose(); });
+
+/* ---------------- Weihnachtslieder finden ----------------
+   KIRA kann YouTube nicht selbst durchsuchen. Hier: bekannte Titel → YouTube-Suche öffnen →
+   passendes Video → „Teilen → KIRA“ → „🎄 Weihnachtslied“. */
+const XMAS_SUGGEST = [
+  ["In der Weihnachtsbäckerei", "Rolf Zuckowski"], ["Lasst uns froh und munter sein", "Nikolo"], ["Kling, Glöckchen", "Kinderlied"],
+  ["Schneeflöckchen, Weißröckchen", "Kinderlied"], ["Leise rieselt der Schnee", "Kinderlied"], ["Stille Nacht", "Kinderchor"],
+  ["O Tannenbaum", "Kinderlied"], ["Alle Jahre wieder", "Kinderlied"], ["Morgen, Kinder, wird's was geben", "Kinderlied"],
+  ["Jingle Bells", "Kinder"], ["Feliz Navidad", ""], ["Rudolph the Red-Nosed Reindeer", "kids"]
+];
+function xmasFinder() {
+  const v = mediaOpen("xmas", "🎄 Weihnachtslieder finden");
+  const have = new Set(songs.filter(XMAS).map(s => norm(s.alias || s.title)));
+  v.body.appendChild(el("p", "note", "So geht's: bei einem Lied auf „🔎 YouTube“ tippen → passendes Video öffnen → „Teilen“ → „KIRA“ → „🎄 Weihnachtslied“. Am besten am Handy, auf dem KIRA installiert ist."));
+  const list = el("div", "xmas-list");
+  XMAS_SUGGEST.forEach(([t, who]) => {
+    const r = el("div", "xmas-item"), a = el("a", "btn", "🔎 YouTube");
+    a.href = "https://www.youtube.com/results?search_query=" + encodeURIComponent(t + " " + who); a.target = "_blank"; a.rel = "noopener";
+    r.append(el("span", null, ([...have].some(h => h.includes(norm(t).slice(0, 10))) ? "✅ " : "🎄 ") + t + (who ? " · " + who : "")), a);
+    list.appendChild(r);
+  });
+  v.body.appendChild(list);
+}

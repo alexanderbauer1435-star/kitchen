@@ -299,6 +299,7 @@ async function routeInput(text) {
   const n = norm(text);
   if (sosLocal(text)) return;                                  // Notfall & „hol Mama“ – immer sofort
   if (videoCommand(text)) { newGroup(); add("user", text); return; }
+  if (kitchenCmd(text)) return;                              // Handy: Musik/Video in der Küche steuern
   if (/^(stopp?|stop|ruhe|sei still|halt|aus|mach aus|danke das wars|danke das ist alles)$/.test(n)) {
     const wasSpeaking = speaking; stopSpeaking(); stopAlarm();
     if (!wasSpeaking && radioIsOn()) radioStop();

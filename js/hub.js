@@ -212,6 +212,17 @@ function hubState() { const cols = {}; for (const [k, c] of Object.entries(SYNC_
 async function hubOnHub(o) {
   if (o.dev) { hubClients[o.dev] = { name: o.name || (memberById(o.member) || {}).name || "Handy", member: o.member || "", seen: Date.now() }; store.set("hubClients", hubClients); renderHubStatus(); }
   if (o.t === "hello" && o.member && o.name && !memberById(o.member)) hubAddMember(o);
+  if (o.t === "hello") hubSend("c", { t: "cfg", to: o.dev, n: S.ntfyServer, c: S.ntfyTopic, pp: !!S.pushPrivate });
+  if (o.t === "cmd") {                                     // „Kira stopp“ am Handy → Musik/Video in der Küche
+    const who = (memberById(o.member) || {}).name || "Handy", txt = String(o.text || "").slice(0, 200);
+    let did = "";
+    if (videoIsOpen() && videoCommand(txt)) did = "Erledigt.";
+    else if (/\b(stopp?|stop|aus|ende|schluss|halt|leise)\b/.test(norm(txt)) && radioIsOn()) { radioStop(); did = "Radio ist aus."; }
+    else if (/\b(spiel|spiele|mach|leg)\b/.test(norm(txt)) && songLocal(txt)) did = "Läuft in der Küche.";
+    addSystem("📱 " + who + ": „" + txt + "“" + (did ? " – " + did : ""));
+    await hubSend("c", { t: "cmdres", to: o.dev, ok: !!did, what: did || (videoIsOpen() || radioIsOn() ? "Das habe ich nicht verstanden." : "In der Küche läuft gerade nichts.") });
+    return;
+  }
   if (o.t === "hello") {
     if ((o.v || 0) < hubV || o.v > hubV) await hubSend("c", { t: "state", to: o.dev, v: hubV, cols: hubState() });
     return;
@@ -324,6 +335,15 @@ function hubOnClient(o) {
     return;
   }
   if (o.t === "alert") { if (o.from !== hubDev) alertShow(o); return; }
+  if (o.t === "cfg" && o.to === hubDev) {                   // Kanal & Einstellungen vom Tablet
+    let ch = false;
+    if (o.c && o.c !== S.ntfyTopic) { S.ntfyTopic = o.c; ch = true; }
+    if (o.n && o.n !== S.ntfyServer) { S.ntfyServer = o.n; ch = true; }
+    if (o.pp != null && !!o.pp !== !!S.pushPrivate) { S.pushPrivate = !!o.pp; ch = true; }
+    if (ch) { saveS(); if (typeof renderNtfySub === "function") renderNtfySub(); }
+    return;
+  }
+  if (o.t === "cmdres" && o.to === hubDev) { newGroup(); add(o.ok ? "system" : "warn", "🏠 Küche: " + o.what); setStatus("🏠 " + o.what); return; }
   if (o.t === "state") {
     if (o.to !== hubDev && (o.v || 0) <= hubV) return;
     // erstes Verbinden, oder das Tablet wurde zurückgesetzt: was am Handy ist, bleibt erhalten und geht ans Tablet
@@ -391,6 +411,21 @@ async function hubHandleInput(text, image, opts) {
   atts.forEach(a => { try { if (a.type === "svg") a.svg = svgSanitize(a.svg); if (a.type !== "svg" || a.svg) mediaRender(a); } catch (e) {} });
   if (!atts.some(a => a.type === "video")) await speak(answer);
 }
+/* Fernbedienung: „Kira stopp“, „was anderes“, „lauter“ … oder „Spiel Wunschknopf in der Küche“ am Handy → Tablet */
+function kitchenCmd(text) {
+  if (!hubIsClient() || videoIsOpen()) return false;
+  const n = norm(text).replace(/^(hey |hallo )?kira\b[ ,]*/, "");
+  const here = /\b(in der kuche|in der kueche|kuche|kueche|am tablet|unten)\b/.test(n);
+  const media = /\b(musik|video|lied|radio|youtube)\b/.test(n);
+  const base = n.replace(/\b(in der kuche|in der kueche|kuche|kueche|am tablet|unten|bitte)\b/g, " ").replace(/\s+/g, " ").trim();
+  const ctl = /^(stopp?|stop|aus|mach aus|ausmachen|ende|schluss|halt|pause|weiter|was anderes|etwas anderes|anderes lied|nachstes|nachstes lied|lauter|leiser|viel lauter|viel leiser|nochmal|von vorne)$/.test(base)
+    || /^(mach |schalt )?(die |das )?(musik|video|lied|radio)( aus| stopp| leiser| lauter)?$/.test(base) || /^(musik|video|lied|radio) (aus|stopp|leiser|lauter)$/.test(base);
+  const play = here && /\b(spiel|spiele|mach|leg)\b/.test(base);
+  if (!(ctl && (here || media || !speaking)) && !play) return false;
+  newGroup(); add("user", text); setStatus("📡 An die Küche …");
+  hubSend("h", { t: "cmd", member: S.deviceMember, text: base }).then(ok => { if (!ok) add("warn", "⚠️ Die Küche ist gerade nicht erreichbar."); });
+  return true;
+}
 /* Durchsage: am Handy etwas sagen, das Tablet spricht es in der Küche aus */
 async function hubAnnounce() {
   const inp = el("textarea"); inp.placeholder = "z. B. Essen ist fertig, kommt bitte runter!";
@@ -417,6 +452,9 @@ setInterval(renderHubStatus, 30000);
 function hubStart() {
   if (S.hubEnabled && S.deviceRole !== "phone" && !S.hubKey) { hubNewSecrets(); saveS(); }
   if (hubIsHub() && !hubV) { hubV = 1; store.set("hubV", 1); }
+  if (hubIsHub() && !S.ntfyTopic) {   // Benachrichtigungs-Kanal für die ntfy-App (wenn KIRA am Handy zu ist)
+    S.ntfyTopic = "kira-" + b64uEnc(crypto.getRandomValues(new Uint8Array(9))).toLowerCase().replace(/[^a-z0-9]/g, "x"); saveS();
+  }
   if (!Object.keys(hubSnap).length) hubSnapAll();
   hubListen(); renderHubStatus(); if ($("annBtn")) $("annBtn").hidden = !hubIsClient();
   document.body.classList.toggle("hub-relay", hubRelay());   // Kosten & Modell laufen am Tablet
