@@ -258,6 +258,11 @@ SYNC_COLS.advent = { get: () => advent, set: v => { advent = v || {}; store.set(
 function adventSave() { try { store.set("advent", advent); } catch (e) {} markDirty("advent"); }
 const ADVENT_PLAN = [null, "story", "riddle", "coloring", "story", "move", "nikolo", "story", "joke", "coloring", "story", "riddle", "kindness", "story", "move", "coloring", "story", "riddle", "craft", "story", "joke", "coloring", "story", "move", "finale"];
 const ADVENT_ICON = { story: "📖", riddle: "❓", coloring: "🖍️", move: "💃", nikolo: "🎅", joke: "😄", kindness: "💛", craft: "✂️", finale: "⭐" };
+/* Hinter jedem Türchen: ein Sammel-Sticker, ein gemaltes Bild und dann wird vorgelesen */
+const ADVENT_STICKERS = [null, "⭐", "⛄", "🦌", "🍪", "🔔", "🎅", "🧦", "🕯️", "❄️", "🦊", "🐧", "🧸", "🍊", "🛷", "🦉", "🌟", "🧤", "☃️", "🐿️", "🍫", "🎶", "🎁", "🎄", "👼"];
+let adventPics = store.get("adventPics", {});     // Bilder bleiben am Gerät (zu groß für den Abgleich)
+function adventPic(key, c) { return adventPics[key] || (c && c.svg) || ""; }
+function adventPicSave(key, svg) { adventPics[key] = svg; try { store.set("adventPics", adventPics); } catch (e) { delete adventPics[key]; } }
 const ADVENT_TASK = {
   story: "das nächste Kapitel der Fortsetzungsgeschichte (ca. 150 Wörter, endet mit einem kleinen Spannungsbogen)",
   finale: "das letzte Kapitel der Fortsetzungsgeschichte mit einem warmen, glücklichen Ende am Heiligen Abend (ca. 180 Wörter); das Christkind kommt heute",
@@ -296,7 +301,7 @@ async function adventOpen(forMember) {
     const c = advent[adventKey(k.id, day)], b = el("button", "door");
     const state = c && c.opened ? "open" : day > today ? "locked" : day === today ? "today" : "ready";
     b.classList.add(state);
-    b.append(el("span", "door-n", String(day)), el("span", "door-i", state === "open" ? ADVENT_ICON[c.type] || "🎁" : state === "locked" ? "🔒" : "🎁"));
+    b.append(el("span", "door-n", String(day)), el("span", "door-i", state === "open" ? ADVENT_STICKERS[day] || ADVENT_ICON[c.type] || "🎁" : state === "locked" ? "🔒" : "🎁"));
     b.addEventListener("click", () => {
       if (day > today) { const n = day - today; setStatus("🔒 Noch " + n + " mal schlafen!"); speak("Dieses Türchen ist erst in " + n + (n === 1 ? " Tag" : " Tagen") + " dran. Noch " + n + " mal schlafen!", true); b.classList.add("shake"); setTimeout(() => b.classList.remove("shake"), 500); return; }
       adventDoor(k, day);
@@ -309,24 +314,58 @@ async function adventDoor(k, day) {
   const key = adventKey(k.id, day), type = ADVENT_PLAN[day] || "story";
   const v = mediaOpen("door", "🎁 Türchen " + day);
   v.tools.append(mediaBtn("🎄 Kalender", () => adventOpen(k)));
+  unlockAudio();
+  // Türchen geht auf (zwei Flügel schwingen auf)
+  const gate = el("div", "door-gate");
+  gate.innerHTML = '<div class="dg-l"><span>' + day + '</span></div><div class="dg-r"></div><div class="dg-glow"></div>';
+  v.body.appendChild(gate);
+  tone(990, 0.08, 0.2); setTimeout(() => tone(1320, 0.1, 0.25), 140); setTimeout(() => tone(1760, 0.14, 0.2), 300);
+  gate._t = Date.now(); setTimeout(() => gate.classList.add("open"), 60);
   let c = advent[key];
+  const wait = el("div", "door-wait", "🎁 Das Türchen geht auf …");
+  if (!c || !adventPic(key, c)) {
+    setTimeout(() => { if (gate.isConnected) v.body.appendChild(wait); }, 900);
+    if (!busy && !speaking) speak(c ? "Moment, ich male dir noch das Bild für dein Türchen." : "Oh, was ist da wohl drin? Einen Moment!", true);
+  }
+  if (!c && adventPrefetchP && adventPrefetchKey === key) { try { await adventPrefetchP; } catch (e) {} c = advent[key]; }   // wird gerade vorbereitet
   if (!c) {
-    const wait = el("div", "count-big", "🎁 Das Türchen geht auf …"); v.body.appendChild(wait);
-    try { c = await adventMake(k, day, type, pct => { wait.textContent = "🎨 Ich male dein Bild … " + pct + " %"; }); }
+    try { c = await adventMake(k, day, type, pct => { wait.textContent = "🎨 Ich male dein Türchen-Bild … " + pct + " %"; }); }
     catch (e) { wait.textContent = "⚠️ Das Türchen klemmt gerade (" + e.message + "). Bitte gleich nochmal probieren."; return; }
     advent[key] = c; adventSave();
-    if (mediaKind !== "door") return;
-    v.body.innerHTML = "";
+  } else if (!adventPic(key, c) && (c.draw || c.title || c.text)) {
+    // ältere Türchen hatten nur Text → Bild jetzt nachmalen
+    try {
+      const p = memberById(k.id) || profile();
+      const svg = await drawSvgFor(p, budgetDecision().model, c.draw || ((c.title || "") + ": " + String(c.text || "").slice(0, 300)), c.type === "coloring", pct => { wait.textContent = "🎨 Ich male dein Türchen-Bild … " + pct + " %"; });
+      if (svg) adventPicSave(key, svg);
+    } catch (e) {}
   }
+  if (mediaKind !== "door") return;
+  await sleep(Math.max(0, 1100 - (Date.now() - (gate._t || 0))));
+  v.body.innerHTML = "";
   if (!c.opened) { c.opened = Date.now(); adventSave(); }
-  const card = el("div", "door-card");
-  card.append(el("div", "door-type", (ADVENT_ICON[c.type] || "🎁") + " " + (c.title || "")), el("p", "door-text", c.text || ""));
-  if (c.answer) { const a = el("p", "door-answer", "💡 " + c.answer); a.hidden = true; card.appendChild(a); card.appendChild(mediaBtn("💡 Lösung zeigen", e => { a.hidden = false; e.target.remove(); speak(c.answer, true); })); }
-  if (c.svg) { const img = el("img", "door-img"); img.src = svgDataUrl(c.svg); card.appendChild(img); card.appendChild(mediaBtn("🖍️ Ausmalen", () => { const d = drawings.find(x => x.id === c.drawId) || drawingKeep({ title: c.title || "Advent", svg: c.svg, coloring: true, by: k.id }); c.drawId = d.id; adventSave(); colorOpen(d); }, "primary")); }
-  v.body.appendChild(card);
-  tone(990, 0.08, 0.2); setTimeout(() => tone(1320, 0.1, 0.25), 120);
-  speak((c.title ? c.title + ". " : "") + (c.text || ""), true);
+  const svg = adventPic(key, c);
+  const wrap = el("div", "door-show");
+  const sticker = el("div", "door-sticker", ADVENT_STICKERS[day] || "⭐");
+  const head = el("div", "door-type", (ADVENT_ICON[c.type] || "🎁") + " " + (c.title || "Türchen " + day));
+  wrap.append(sticker, head);
+  if (svg) { const box = el("div", "mv-svg door-pic"); box.appendChild(svgNode(svg)); wrap.appendChild(box); }
+  const txt = el("div", "door-textbox"); txt.hidden = !!svg && !S.storyText && S.tts;
+  txt.appendChild(el("p", "door-text", c.text || ""));
+  const row = el("div", "row door-row");
+  if (c.answer) {
+    const a = el("p", "door-answer", "💡 " + c.answer); a.hidden = true; txt.appendChild(a);
+    row.appendChild(mediaBtn("💡 Lösung", e => { a.hidden = false; txt.hidden = false; e.target.remove(); speak(c.answer, true); }, "primary"));
+  }
+  if (svg && c.type === "coloring") row.appendChild(mediaBtn("🖍️ Ausmalen", () => { const d = drawings.find(x => x.id === c.drawId) || drawingKeep({ title: c.title || "Advent", svg, coloring: true, by: k.id }); c.drawId = d.id; adventSave(); colorOpen(d); }, "primary"));
+  row.append(mediaBtn("🔁 Nochmal", () => { stopSpeaking(); speak((c.title ? c.title + ". " : "") + (c.text || ""), true); }), mediaBtn("📝 Text", () => { txt.hidden = !txt.hidden; }));
+  wrap.append(row, txt);
+  v.body.appendChild(wrap);
+  if (typeof owlCheer === "function") owlCheer(2500);
+  tone(1320, 0.1, 0.22); setTimeout(() => tone(1760, 0.16, 0.22), 130);
+  speak("Dein Sticker heute: " + (ADVENT_STICKER_NAMES[day] || "ein Stern") + "! " + (c.title ? c.title + ". " : "") + (c.text || ""), true);
 }
+const ADVENT_STICKER_NAMES = [null, "ein Stern", "ein Schneemann", "ein Rentier", "ein Keks", "eine Glocke", "der Nikolo", "ein Nikolo-Strumpf", "eine Kerze", "eine Schneeflocke", "ein Fuchs", "ein Pinguin", "ein Teddy", "eine Mandarine", "ein Schlitten", "eine Eule", "ein Glitzerstern", "ein Handschuh", "ein Schneemann im Schnee", "ein Eichhörnchen", "ein Stück Schokolade", "Musiknoten", "ein Geschenk", "ein Christbaum", "ein Engerl"];
 async function adventMake(k, day, type, onPct) {
   const p = memberById(k.id) || profile(), prev = profile();
   hubRemoteMember = memberById(k.id) ? k.id : null;     // Budget & Kosten beim Kind
@@ -335,7 +374,7 @@ async function adventMake(k, day, type, onPct) {
   const model = bd.model;
   const story = Object.keys(advent).filter(x => x.startsWith(k.id + ":")).map(x => advent[x]).filter(c => (c.type === "story" || c.type === "finale") && c.sum).sort((a, b) => a.day - b.day).map(c => "Türchen " + c.day + ": " + c.sum);
   const sys = `Du gestaltest ein Türchen eines Adventkalenders für ein Kind in Österreich. Antworte NUR mit einem JSON-Objekt ohne Markdown:
-{"title": "kurzer Titel", "text": "Text zum Vorlesen", "answer": "nur bei Rätseln/Wissensfragen, sonst leer", "draw": "nur bei Ausmalbild: Motiv-Beschreibung, sonst leer", "sum": "nur bei Geschichten: 1–2 Sätze Zusammenfassung des Kapitels"}
+{"title": "kurzer Titel", "text": "Text zum Vorlesen", "answer": "nur bei Rätseln/Wissensfragen, sonst leer", "draw": "IMMER: Beschreibung des Bildes hinter dem Türchen (Szene, Figuren, Stimmung; beim Rätsel nicht die Lösung zeigen)", "sum": "nur bei Geschichten: 1–2 Sätze Zusammenfassung des Kapitels"}
 Regeln: warm, fröhlich, kindgerecht, einfache Sätze, nichts Gruseliges. In Österreich bringt das Christkind am 24. Dezember die Geschenke, am 6. Dezember kommt der Nikolo. Den Zauber nie verraten. Nur eigene, neu erfundene Figuren – keine aus Filmen, Serien, Büchern oder Spielen, keine fremden Liedtexte. Die Fortsetzungsgeschichte handelt von ${k.name === "Familie" ? "einem Kind" : k.name} und einem eigenen, erfundenen Wintertier-Freund.`;
   const user = "Heute ist Türchen " + day + ". Gestalte: " + (ADVENT_TASK[type] || ADVENT_TASK.story) + "." + (story.length ? "\nBisherige Kapitel:\n" + story.join("\n") : (type === "story" ? "\nDas ist das erste Kapitel." : ""));
   const data = await streamClaude(model, p, [{ role: "user", content: [{ type: "text", text: user }] }], {}, { system: sys, noTools: true, maxTokens: 900 });
@@ -343,10 +382,29 @@ Regeln: warm, fröhlich, kindgerecht, einfache Sätze, nichts Gruseliges. In Ös
   recordUsage(p.id || prev.id, tally, costOf(model, tally)); renderUsage();
   const raw = data.content.filter(b => b.type === "text").map(b => b.text).join("");
   let j; try { j = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)); } catch (e) { j = { title: "Türchen " + day, text: raw.replace(/[{}"]/g, "").slice(0, 900) }; }
-  const c = { day, type, title: String(j.title || "").slice(0, 80), text: String(j.text || "").slice(0, 1500), answer: String(j.answer || "").slice(0, 300), sum: String(j.sum || "").slice(0, 300) };
-  if (type === "coloring" && j.draw) { try { c.svg = await drawSvgFor(p, model, String(j.draw), true, onPct); } catch (e) {} }
+  const c = { day, type, title: String(j.title || "").slice(0, 80), text: String(j.text || "").slice(0, 1500), answer: String(j.answer || "").slice(0, 300), sum: String(j.sum || "").slice(0, 300), draw: String(j.draw || j.title || "").slice(0, 400) };
+  // Bild hinter dem Türchen (Ausmal-Türchen: zum Ausmalen, sonst bunt)
+  try {
+    const svg = await drawSvgFor(p, model, c.draw + (type === "coloring" ? "" : " – Bild hinter einem Adventkalender-Türchen, winterlich, gemütlich"), type === "coloring", onPct);
+    if (svg) adventPicSave(adventKey(k.id, day), svg);
+  } catch (e) {}
   return c;
 }
+/* Das heutige Türchen schon morgens vorbereiten (am Tablet, wenn nichts los ist) – dann geht es sofort auf */
+let adventPrefetchP = null, adventPrefetchKey = "";
+function adventPrefetch() {
+  const day = adventToday();
+  if (!day || day > 24 || adventPrefetchP || busy || speaking || listening || micPending || S.deviceRole === "phone" || !claudeReady()) return;
+  if ((typeof hubIsClient === "function" && hubIsClient()) || new Date().getHours() < 5 || (typeof goodnightOn === "function" && goodnightOn()) || mediaKind === "door") return;
+  const ks = kidMembers().length ? kidMembers() : [{ id: "familie", name: "Familie", kid: true }];
+  const k = ks.find(x => !advent[adventKey(x.id, day)]); if (!k) return;
+  adventPrefetchKey = adventKey(k.id, day);
+  adventPrefetchP = adventMake(k, day, ADVENT_PLAN[day] || "story")
+    .then(c => { if (!advent[adventPrefetchKey]) { advent[adventPrefetchKey] = c; adventSave(); } })
+    .catch(e => micLog("Adventkalender vorbereiten: " + e.message))
+    .finally(() => { adventPrefetchP = null; adventPrefetchKey = ""; });
+}
+setInterval(adventPrefetch, 10 * 60000); setTimeout(adventPrefetch, 120000);
 function toolAdvent() { setTimeout(() => adventOpen(), 50); return { ok: true, hinweis: "Der Adventkalender ist offen – das Kind tippt selbst auf sein Türchen. Sag nur kurz etwas Fröhliches." }; }
 
 /* ---------------- Wie oft noch schlafen? ---------------- */

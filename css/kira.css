@@ -707,3 +707,26 @@ body.gn-sleep::after{background:rgba(0,0,0,.94)}
 .owl-snack.eaten{transition:transform .4s ease-in,opacity .4s;opacity:0}
 @keyframes snPop{from{scale:.1;opacity:0}to{scale:1;opacity:1}}
 @keyframes snGlow{0%,100%{transform:scale(.85);opacity:.6}50%{transform:scale(1.15);opacity:1}}
+
+/* ================= v17: Adventkalender – Türchen mit Überraschung ================= */
+.door-gate{position:relative;width:min(70vw,420px);aspect-ratio:3/4;margin:auto;perspective:1200px}
+.door-gate .dg-l,.door-gate .dg-r{position:absolute;top:0;bottom:0;width:50%;background:linear-gradient(145deg,#8e2433,#4a111c);border:3px solid #d9a441;
+  transition:transform 1s cubic-bezier(.5,.05,.3,1);backface-visibility:hidden;z-index:2;display:flex;align-items:center;justify-content:flex-end}
+.door-gate .dg-l{left:0;transform-origin:left center;border-radius:18px 0 0 18px}
+.door-gate .dg-r{right:0;transform-origin:right center;border-radius:0 18px 18px 0}
+.door-gate .dg-l span{font-size:5rem;font-weight:900;color:#ffe7a0;margin-right:-1.4rem;text-shadow:0 3px 10px rgba(0,0,0,.4)}
+.door-gate .dg-glow{position:absolute;inset:8%;border-radius:20px;background:radial-gradient(circle,#fff6c9,#ffd54f 45%,transparent 72%);opacity:0;transition:opacity .9s .3s}
+.door-gate.open .dg-l{transform:rotateY(-105deg)}
+.door-gate.open .dg-r{transform:rotateY(105deg)}
+.door-gate.open .dg-glow{opacity:1;animation:dgPulse 1.2s ease-in-out infinite alternate}
+@keyframes dgPulse{from{transform:scale(.9)}to{transform:scale(1.05)}}
+.door-wait{text-align:center;font-size:1.4rem;font-weight:700;margin-top:14px}
+.mv-door .mv-body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;overflow:auto}
+.door-show{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;max-width:980px;position:relative}
+.door-sticker{font-size:5.5rem;line-height:1;animation:bdPop .9s cubic-bezier(.2,1.6,.4,1) both;filter:drop-shadow(0 6px 14px rgba(0,0,0,.4))}
+.door-show .door-type{font-size:1.8rem;text-align:center}
+.door-pic{width:100%;max-height:52vh;display:flex;justify-content:center}
+.door-pic svg{max-width:100%;max-height:52vh;background:#fff;border-radius:20px;box-shadow:0 10px 36px rgba(0,0,0,.4);animation:snPop .6s ease-out}
+.door-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.door-textbox{max-width:860px;background:var(--surface);border-radius:16px;padding:14px 20px}
+.door-row .mv-btn,.story-card .row .mv-btn{white-space:nowrap}

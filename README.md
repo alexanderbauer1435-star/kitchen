@@ -92,6 +92,10 @@ Für Benachrichtigungen braucht es die Tablet-Zentrale oder einen ntfy-Kanal und
 
 Ganz sicher zusätzlich: Android-Einstellungen → **Tablet-Info → Softwareinformationen** → 7× auf **Buildnummer** tippen → **Entwickleroptionen → „Aktiv lassen“**. Dann bleibt der Bildschirm an, solange das Tablet lädt.
 
+## Adventkalender (v17)
+
+Jedes Kind hat einen eigenen Kalender mit 24 Türchen in gemischter Reihenfolge. Hinter jedem Türchen steckt jetzt eine Überraschung, nicht nur Text: Die zwei Flügel schwingen auf, dann kommen ein **Sammel-Sticker** (⭐ ⛄ 🦌 🍪 … – auf geöffneten Türchen bleibt er im Kalender sichtbar), ein **gemaltes Bild** zum Inhalt (Fortsetzungsgeschichte, Rätsel, Bewegungsspiel, Nikolo …; an Ausmal-Tagen zum Ausmalen), und KIRA liest vor. Der Text ist nur über „📝 Text“ zu sehen. Das heutige Türchen bereitet das Tablet ab 5 Uhr früh im Hintergrund vor, damit es sofort aufgeht. Ältere Türchen, hinter denen nur Text war, bekommen ihr Bild beim nächsten Öffnen nachgemalt. Die Bilder bleiben am Tablet (nicht im Abgleich mit den Handys).
+
 ## Geschichten, Gute Nacht, Zähneputzen (v15)
 
 - **Geschichten mit Bild:** „Erzähl mir eine Geschichte von einem kleinen Drachen“ (oder Kachel 📖). KIRA sagt kurz „Ich male dir zuerst ein Bild“, malt ein buntes Bild zur Geschichte, zeigt es groß – und erzählt dann. Der Text steht nicht am Bildschirm (Kinder hören zu); „📝 Text“ zeigt ihn bei Bedarf, dauerhaft unter ⚙️ → Lieder & Bilder. „Wie geht es weiter?“ erzählt ein neues Kapitel mit neuem Bild. Nur eigene Figuren; alte Märchen dürfen nacherzählt werden. Die Bilder landen in „Meine Bilder“.
