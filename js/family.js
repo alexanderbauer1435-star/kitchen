@@ -188,6 +188,7 @@ $("phoneConnect").addEventListener("click", () => {
    "Im Browser-Menü „Zum Startbildschirm hinzufügen“ – dann ist KIRA eine App.",
    S.ntfyTopic ? "Für Benachrichtigungen, wenn KIRA am Handy zu ist: App „ntfy“ installieren und den angezeigten Kanal abonnieren." : "Tipp: Für Push-Nachrichten oben einen ntfy-Kanal erzeugen."
   ].forEach(t => steps.appendChild(el("li", null, t)));
+  if (!members().some(m => !m.kid)) steps.appendChild(el("li", null, "Mama und Papa sind noch nicht als Personen angelegt: beim Scannen einfach „Ich bin nicht dabei – neu anlegen“ wählen – das Tablet übernimmt die Person automatisch."));
   const copy = el("button", "btn", "Link kopieren");
   copy.addEventListener("click", () => { navigator.clipboard && navigator.clipboard.writeText(link).then(() => copy.textContent = "✓ Kopiert"); });
   infoDialog("📱 Handy verbinden", [qrNode(link), steps, warn, copy]);
@@ -213,11 +214,25 @@ async function phoneSetupFromHash() {
   let cfg;
   try { cfg = JSON.parse(unb64url(m[1])); } catch (e) { addSystem("⚠️ Der Einrichtungs-Link ist ungültig."); return false; }
   const box = el("div", "choice-list");
-  const pick = await new Promise(resolve => {
-    (cfg.m || []).forEach(x => { const b = el("button", "btn", x.emoji + " " + x.name); b.addEventListener("click", () => { closeDialog(x.id); }); box.appendChild(b); });
+  let pick = await new Promise(resolve => {
+    (cfg.m || []).forEach(x => { const b = el("button", "btn", x.emoji + " " + x.name + (x.kid ? "" : " (erwachsen)")); b.addEventListener("click", () => { closeDialog(x.id); }); box.appendChild(b); });
+    const nw = el("button", "btn primary", "👤 Ich bin nicht dabei – neu anlegen"); nw.addEventListener("click", () => closeDialog("__new")); box.appendChild(nw);
     const tab = el("button", "btn", "📟 Das ist ein weiteres Tablet"); tab.addEventListener("click", () => closeDialog("__tablet")); box.appendChild(tab);
     dialog("📱 KIRA einrichten", ["Wessen Gerät ist das?", box], [{ label: "Abbrechen", value: null }]).then(resolve);
   });
+  if (pick === "__new") {
+    const name = el("input"); name.placeholder = "z. B. Papa oder Alex"; name.autocomplete = "given-name";
+    const kind = await dialog("👤 Wer bist du?", [el("p", "note", "Dein Name, so wie die Familie dich ruft. Das Küchen-Tablet nimmt dich automatisch in die Familie auf."), name],
+      [{ label: "Abbrechen", value: null }, { label: "🧒 Kind", value: () => name.value.trim() ? "kid" : null }, { label: "🧑 Erwachsen", value: () => name.value.trim() ? "adult" : null, primary: true }]);
+    if (!kind) return false;
+    const nm = name.value.trim().slice(0, 30), same = (cfg.m || []).find(x => norm(x.name) === norm(nm));
+    if (same) pick = same.id;
+    else {
+      const x = Object.assign(newMember(kind === "kid"), { id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: nm, emoji: kind === "kid" ? "🧒" : "🧑" });
+      cfg.m = (cfg.m || []).concat([{ id: x.id, name: x.name, emoji: x.emoji, kid: x.kid, aliases: "", model: x.model, web: x.web, budget: x.budget }]);
+      pick = x.id;
+    }
+  }
   if (!pick) return false;
   const profiles = S.profiles.filter(p => p.household).concat((cfg.m || []).map(x => Object.assign({ prompt: x.kid ? KID_PROMPT : "", ha: false, voice: { s: [] } }, memberById(x.id) || {}, x)));
   const viaHub = !!(cfg.hk && cfg.ht);

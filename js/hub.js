@@ -211,6 +211,7 @@ function hubAcked(cid) { const un = store.get("hubUnacked", {}); if (cid && un[c
 function hubState() { const cols = {}; for (const [k, c] of Object.entries(SYNC_COLS)) cols[k] = c.get(); return cols; }
 async function hubOnHub(o) {
   if (o.dev) { hubClients[o.dev] = { name: o.name || (memberById(o.member) || {}).name || "Handy", member: o.member || "", seen: Date.now() }; store.set("hubClients", hubClients); renderHubStatus(); }
+  if (o.t === "hello" && o.member && o.name && !memberById(o.member)) hubAddMember(o);
   if (o.t === "hello") {
     if ((o.v || 0) < hubV || o.v > hubV) await hubSend("c", { t: "state", to: o.dev, v: hubV, cols: hubState() });
     return;
@@ -244,6 +245,20 @@ async function hubOnHub(o) {
     if (!busy && !listening) speak(from + " sagt: " + o.text, true);
     return;
   }
+}
+/* Am Handy neu angelegte Person in die Familie übernehmen (oder einer gleichnamigen zuordnen) */
+function hubAddMember(o) {
+  const same = members().find(m => norm(m.name) === norm(o.name));
+  if (same) {
+    hubSend("c", { t: "member-id", to: o.dev, id: same.id, m: { id: same.id, name: same.name, emoji: same.emoji, kid: !!same.kid, model: same.model, web: same.web, budget: same.budget } });
+    if (hubClients[o.dev]) { hubClients[o.dev].member = same.id; hubClients[o.dev].name = same.name; store.set("hubClients", hubClients); }
+    return;
+  }
+  const m = Object.assign(newMember(!!o.kid), { id: o.member, name: String(o.name).slice(0, 30), emoji: o.emoji || (o.kid ? "🧒" : "🧑") });
+  S.profiles.push(m); saveS();
+  if (typeof draftProfiles !== "undefined" && Array.isArray(draftProfiles)) { draftProfiles.push(JSON.parse(JSON.stringify(m))); if ($("settings") && $("settings").classList.contains("open")) renderProfilesEditor(); }
+  addSystem("👤 " + m.name + " hat KIRA am Handy eingerichtet und ist jetzt " + (m.kid ? "als Kind" : "als Erwachsene/r") + " in der Familie.");
+  renderHubStatus();
 }
 /* Frage vom Handy mit dem Key des Tablets beantworten – im Profil der fragenden Person */
 async function hubAnswer(o) {
@@ -297,10 +312,17 @@ async function hubHello() {
   if (!hubIsClient()) return;
   await hubSendPending(true);
   const me = memberById(S.deviceMember);
-  await hubSend("h", { t: "hello", v: hubV, member: S.deviceMember, name: me ? me.name : "Handy" });
+  await hubSend("h", { t: "hello", v: hubV, member: S.deviceMember, name: me ? me.name : "Handy", emoji: me ? me.emoji : "", kid: !!(me && me.kid) });
 }
 function hubOnClient(o) {
   if (o.t === "acked") { if (o.to === hubDev) hubAcked(o.cid); return; }
+  if (o.t === "member-id" && o.to === hubDev && o.id) {     // gleichnamige Person gibt es am Tablet schon → deren Profil übernehmen
+    const old = S.deviceMember;
+    if (!memberById(o.id) && o.m) S.profiles.push(Object.assign(newMember(!!o.m.kid), o.m));
+    S.profiles = S.profiles.filter(p => p.id !== old || p.id === o.id);
+    S.deviceMember = o.id; saveS(); hubHello();
+    return;
+  }
   if (o.t === "alert") { if (o.from !== hubDev) alertShow(o); return; }
   if (o.t === "state") {
     if (o.to !== hubDev && (o.v || 0) <= hubV) return;
