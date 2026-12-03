@@ -64,6 +64,11 @@ function showHome() {
   if (p.kid) hello.append(document.createTextNode(" " + p.emoji));
   g.append(hello, el("div", "home-sub", new Date().toLocaleDateString("de-AT", { weekday: "long", day: "numeric", month: "long" }) +
     " · " + (S.wakeEnabled ? "Sag „" + (S.wakeWord || "Kira") + "“ oder tippe auf eine Kachel" : "Tippe auf das Mikrofon oder eine Kachel")));
+  if (typeof iconVoiceOn === "function" && iconVoiceOn()) {
+    const wi = el("button", "whatis", "🔊 Was ist was?"); wi.title = "KIRA erklärt alle Bilder";
+    wi.addEventListener("click", () => { unlockAudio(); activity(); iconTour(); });
+    g.appendChild(wi);
+  }
   const grid = el("div", "tiles");
   homeTiles().forEach(([icon, title, sub, fn, accent]) => {
     const b = el("button", "tile" + (accent ? " accent" : ""));

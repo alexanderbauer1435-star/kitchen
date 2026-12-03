@@ -92,6 +92,14 @@ Für Benachrichtigungen braucht es die Tablet-Zentrale oder einen ntfy-Kanal und
 
 Ganz sicher zusätzlich: Android-Einstellungen → **Tablet-Info → Softwareinformationen** → 7× auf **Buildnummer** tippen → **Entwickleroptionen → „Aktiv lassen“**. Dann bleibt der Bildschirm an, solange das Tablet lädt.
 
+## Symbole erklären – für Kinder, die noch nicht lesen (v20)
+
+- **Antippen:** KIRA sagt kurz, was es ist („Ausmalen!“, „Rot“ bei den Farben) und tut es. Läuft gerade eine Geschichte oder hört KIRA zu, bleibt sie still.
+- **Lange drücken:** KIRA erklärt nur, ohne etwas zu starten – „Das ist das Buch. Da male ich dir ein Bild und erzähle dir eine Geschichte.“, „Das ist die Kamera …“.
+- **„🔊 Was ist was?“** auf der Startseite (oder „Kira, was bedeuten die Bilder?“): KIRA geht alle Kacheln und Knöpfe durch, die gerade erklärte leuchtet gelb.
+- Die Video-Pause sagt dazu, wohin man tippen kann („Tipp auf das Buch für eine Geschichte, auf den Stift zum Ausmalen …“).
+- Aktiv im Kinderprofil und am Familien-Tablet (wenn Kinder eingetragen sind), nicht im Erwachsenenprofil – ⚙️ → Kinder & Sicherheit → „Symbole erklären“ (Für Kinder / Immer / Aus).
+
 ## Videos für Kinder: 1 pro Tag (v19)
 
 Am Tablet gibt es für Kinder **ein Video pro Tag** (⚙️ → Lieder & Bilder → „Videos für Kinder“; alternativ „1 Video pro … Minuten“ oder „keine Grenze“). Kommt ein zweiter Wunsch, zeigt KIRA einen Mond „Morgen gibt es wieder ein Video!“ (bzw. bei der Minuten-Regel eine Uhr mit Countdown), erklärt lieb, warum und schlägt Geschichte, Ausmalen, Quiz oder Adventkalender vor. **„🔓 Eltern: trotzdem abspielen“** übersteuert – mit Eltern-PIN, falls gesetzt, sonst mit einer Rechenaufgabe für Große. „In YouTube öffnen“ (bei Videos, die nur direkt bei YouTube laufen) braucht bei Kindern ebenfalls die Eltern-Bestätigung. Details: Wer innerhalb der ersten 90 Sekunden „was anderes“ sagt, darf tauschen (falsches Lied erwischt). Eine Liste („alle Lieder“) stoppt nach dem ersten Video. Stopptanz zählt als ein Spiel. Erwachsenen-Profil, erkannte Erwachsenenstimme, Handy-Fernbedienung der Eltern und ▶ in den Einstellungen sind ausgenommen.

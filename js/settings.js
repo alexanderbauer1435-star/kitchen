@@ -8,7 +8,7 @@ const FIELDS = {   // Eingabefeld-ID → Einstellung
   sTtsProvider: "ttsProvider", sVoice: "voice", sRate: "rate",
   sOaKey: "openaiKey", sOaModel: "openaiModel", sOaVoice: "openaiVoice",
   sElKey: "elevenKey", sElVoice: "elevenVoice", sElModel: "elevenModel", sDrawModel: "drawModel",
-  sWakeWord: "wakeWord", sMicPause: "micPause", sGoodnightMin: "goodnightMin", sVideoLimit: "videoLimitMin", sVideoRule: "videoRule", sIdle: "idleMinutes", sCal: "calendarUrl", sPhotoSec: "photoSeconds", sNightFrom: "nightFrom", sNightTo: "nightTo",
+  sWakeWord: "wakeWord", sMicPause: "micPause", sGoodnightMin: "goodnightMin", sVideoLimit: "videoLimitMin", sVideoRule: "videoRule", sIconVoice: "iconVoice", sIdle: "idleMinutes", sCal: "calendarUrl", sPhotoSec: "photoSeconds", sNightFrom: "nightFrom", sNightTo: "nightTo",
   sTdToken: "todoistToken", sTdProject: "todoistProject", sHaUrl: "haUrl", sHaToken: "haToken",
   sBudget: "budget", sBudgetAction: "budgetAction", sSleep: "sleepMinutes",
   sBriefTime: "briefingTime", sBriefDays: "briefingDays", sBriefRadio: "briefingRadio",

@@ -445,6 +445,8 @@
     <details>
       <summary>👪 Kinder &amp; Sicherheit</summary>
       <div class="note">KIRA verrät nie, dass es Christkind, Nikolo oder Osterhase nicht gibt. Große Fragen (Tod, Babys, Krieg …) beantwortet sie kurz und liebevoll und schickt die Kinder dann zu euch. Eigene Familienregeln einfach sagen: „Kira, merk dir: …“.</div>
+      <div class="field"><label for="sIconVoice">🔊 Symbole erklären (für Kinder, die noch nicht lesen): Antippen → KIRA sagt, was es ist; lange drücken → KIRA erklärt nur</label>
+        <select id="sIconVoice"><option value="kids">Für Kinder (Kinderprofil und Familien-Tablet)</option><option value="always">Immer</option><option value="off">Aus</option></select></div>
       <div class="toggle"><span>ℹ️ Leiser Hinweis an die Eltern, wenn ein Kind traurig ist, Angst hat oder eine große Frage stellt</span><input type="checkbox" id="sParentNotes"></div>
       <div id="parentLog" class="plog-list"></div>
       <div class="note"><b>Notfall:</b> „Ich hab mich geschnitten“, „Es brennt“, „Ich hab was geschluckt“, „Hilfe“ – KIRA zeigt ruhige Anweisungen an und benachrichtigt <b>nur eure eigenen Handys</b>. KIRA telefoniert nie und wählt nie einen Notruf. „Kira, hol Mama“ schickt eine Benachrichtigung. Dafür braucht es die Tablet-Zentrale oder einen Push-Kanal (ntfy) und eure Handys mit Person.</div>
@@ -570,7 +572,7 @@
     </details>
 
     <div class="row"><button class="btn primary big" id="saveBtn">Speichern</button></div>
-    <div class="note center">KIRA · Kin Intelligence for Routines &amp; Assistance · v19</div>
+    <div class="note center">KIRA · Kin Intelligence for Routines &amp; Assistance · v20</div>
   </div>
 </div>
 
@@ -597,6 +599,7 @@
 <script src="js/media.js"></script>
 <script src="js/kids.js"></script>
 <script src="js/story.js"></script>
+<script src="js/iconvoice.js"></script>
 <script src="js/claude.js"></script>
 <script src="js/hub.js"></script>
 <script src="js/briefing.js"></script>

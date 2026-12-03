@@ -316,6 +316,7 @@ async function routeInput(text) {
   // „Ich bin Lena“ / „Hier ist Papa, …“ – merkt sich den Sprecher
   if (members().length) { const intro = vidHandleIntro(text); if (intro) { if (intro.handled) return; text = intro.rest; } }
   if (!busy) {
+    try { if (iconTourLocal(text)) return; } catch (e) { console.warn(e); }
     try { if (storyFeaturesLocal(text)) return; } catch (e) { console.warn(e); }
     try { if (kidsLocal(text)) return; } catch (e) { console.warn(e); }
     try { if (songLocal(text)) return; } catch (e) { console.warn(e); }

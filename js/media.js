@@ -414,7 +414,7 @@ function videoBlocked(items, o) {
   });
   v.body.append(clock, left, why, ideas, over);
   const t = setInterval(tick, 1000); tick();
-  if (!o.silent) speak((day ? "Heute gab es schon ein Video. Morgen gibt es wieder eines!" : "Für ein neues Video ist es noch zu früh. Das nächste gibt es in " + min + (min === 1 ? " Minute." : " Minuten.")) + " Magst du inzwischen eine Geschichte hören oder ein Bild ausmalen?", true);
+  if (!o.silent) speak((day ? "Heute gab es schon ein Video. Morgen gibt es wieder eines!" : "Für ein neues Video ist es noch zu früh. Das nächste gibt es in " + min + (min === 1 ? " Minute." : " Minuten.")) + " Tipp auf das Buch für eine Geschichte, auf den Stift zum Ausmalen oder auf das Fragezeichen für ein Quiz.", true);
 }
 /* Eltern-Bestätigung: mit PIN, sonst eine Rechenaufgabe für Große */
 async function parentCheck(reason) {

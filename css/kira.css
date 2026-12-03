@@ -741,3 +741,8 @@ body.gn-sleep::after{background:rgba(0,0,0,.94)}
 .vp-ideas{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
 .vp-idea{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:130px;padding:16px 18px;border-radius:20px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:1.1rem;cursor:pointer}
 .vp-idea span{font-size:2.6rem}
+
+/* ================= v20: Symbole erklären ================= */
+.tile,.side,.mv-btn,.vp-idea,.door,.swatch{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.say-now{box-shadow:0 0 0 5px #ffd54f,0 0 30px rgba(255,213,79,.7)!important;transform:scale(1.06);transition:transform .2s,box-shadow .2s;z-index:3;position:relative}
+.whatis{align-self:flex-start;margin:4px 0 10px;padding:12px 20px;border-radius:999px;border:2px solid var(--accent,#5b8cff);background:var(--surface);color:var(--text);font-size:1.15rem;font-weight:800;cursor:pointer}
