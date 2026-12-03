@@ -730,3 +730,14 @@ body.gn-sleep::after{background:rgba(0,0,0,.94)}
 .door-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .door-textbox{max-width:860px;background:var(--surface);border-radius:16px;padding:14px 20px}
 .door-row .mv-btn,.story-card .row .mv-btn{white-space:nowrap}
+
+/* ================= v18: Video-Pause + kindersicherer Player ================= */
+.yt-box{position:relative}
+.yt-shield{position:absolute;inset:0;z-index:2;cursor:pointer;background:transparent}
+.mv-vpause .mv-body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
+.vp-clock{font-size:6rem;animation:owBreathe 3s ease-in-out infinite}
+.vp-left{font-size:2.4rem;font-weight:900;font-variant-numeric:tabular-nums}
+.vp-why{font-size:1.3rem;max-width:720px;line-height:1.5;color:var(--muted)}
+.vp-ideas{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.vp-idea{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:130px;padding:16px 18px;border-radius:20px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:1.1rem;cursor:pointer}
+.vp-idea span{font-size:2.6rem}

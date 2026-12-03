@@ -458,8 +458,8 @@ let freezeTimer = null;
 function freezeStart() {
   if (!songs.length) { add("assistant", "Für Stopptanz brauche ich Lieder in der Liederliste."); return false; }
   const items = songs.slice().sort(() => Math.random() - 0.5);
-  videoPlay(items).then(() => {
-    if (!mediaEl) return;
+  videoPlay(items, { game: true }).then(ok => {
+    if (!ok || !videoIsOpen()) return;
     mediaEl.querySelector(".mv-bar h2").textContent = "💃 Stopptanz";
     const banner = el("div", "freeze-banner"); banner.hidden = true; mediaEl.appendChild(banner);
     const rnd = (a, b) => a + Math.random() * (b - a);

@@ -92,6 +92,12 @@ Für Benachrichtigungen braucht es die Tablet-Zentrale oder einen ntfy-Kanal und
 
 Ganz sicher zusätzlich: Android-Einstellungen → **Tablet-Info → Softwareinformationen** → 7× auf **Buildnummer** tippen → **Entwickleroptionen → „Aktiv lassen“**. Dann bleibt der Bildschirm an, solange das Tablet lädt.
 
+## Video-Pause (v18)
+
+Am Tablet gibt es für Kinder höchstens **ein Video pro 30 Minuten** (⚙️ → Lieder & Bilder, 0 = keine Grenze). Kommt der nächste Wunsch zu früh, zeigt KIRA eine Uhr mit Countdown, erklärt lieb, warum („Damit sich eure Augen ausruhen können …“) und schlägt Geschichte, Ausmalen, Quiz oder Adventkalender vor. **„🔓 Eltern: trotzdem abspielen“** übersteuert – mit Eltern-PIN, falls gesetzt, sonst mit einer Rechenaufgabe für Große. Details: Wer innerhalb der ersten 90 Sekunden „was anderes“ sagt, darf tauschen (falsches Lied erwischt). Eine Liste („alle Lieder“) stoppt nach dem ersten Video. Stopptanz zählt als ein Spiel. Erwachsenen-Profil, erkannte Erwachsenenstimme, Handy-Fernbedienung der Eltern und ▶ in den Einstellungen sind ausgenommen.
+
+**YouTube ohne Google-Konto:** Videos laufen im Datenschutz-Modus (youtube-nocookie.com) direkt in KIRA – ohne Anmeldung, nicht im Verlauf oder in den Empfehlungen eines Google-Kontos. Seit v18 liegt eine Schutzfläche über dem Video: Tippen = Pause/Weiter; YouTube-Titel, -Logo und „Auf YouTube ansehen“ sind nicht mehr erreichbar, damit die Kinder nicht in die YouTube-App (mit evtl. angemeldetem Konto) springen. Vollbild über ⛶.
+
 ## Adventkalender (v17)
 
 Jedes Kind hat einen eigenen Kalender mit 24 Türchen in gemischter Reihenfolge. Hinter jedem Türchen steckt jetzt eine Überraschung, nicht nur Text: Die zwei Flügel schwingen auf, dann kommen ein **Sammel-Sticker** (⭐ ⛄ 🦌 🍪 … – auf geöffneten Türchen bleibt er im Kalender sichtbar), ein **gemaltes Bild** zum Inhalt (Fortsetzungsgeschichte, Rätsel, Bewegungsspiel, Nikolo …; an Ausmal-Tagen zum Ausmalen), und KIRA liest vor. Der Text ist nur über „📝 Text“ zu sehen. Das heutige Türchen bereitet das Tablet ab 5 Uhr früh im Hintergrund vor, damit es sofort aufgeht. Ältere Türchen, hinter denen nur Text war, bekommen ihr Bild beim nächsten Öffnen nachgemalt. Die Bilder bleiben am Tablet (nicht im Abgleich mit den Handys).

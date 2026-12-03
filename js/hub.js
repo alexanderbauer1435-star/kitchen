@@ -218,7 +218,10 @@ async function hubOnHub(o) {
     let did = "";
     if (videoIsOpen() && videoCommand(txt)) did = "Erledigt.";
     else if (/\b(stopp?|stop|aus|ende|schluss|halt|leise)\b/.test(norm(txt)) && radioIsOn()) { radioStop(); did = "Radio ist aus."; }
-    else if (/\b(spiel|spiele|mach|leg)\b/.test(norm(txt)) && songLocal(txt)) did = "Läuft in der Küche.";
+    else if (/\b(spiel|spiele|mach|leg)\b/.test(norm(txt))) {
+      const m = memberById(o.member); if (m && !m.kid) videoBypass = true;   // Eltern am Handy: keine Video-Pause
+      if (songLocal(txt)) did = videoIsOpen() ? "Läuft in der Küche." : "Video-Pause – noch nicht."; videoBypass = false;
+    }
     addSystem("📱 " + who + ": „" + txt + "“" + (did ? " – " + did : ""));
     await hubSend("c", { t: "cmdres", to: o.dev, ok: !!did, what: did || (videoIsOpen() || radioIsOn() ? "Das habe ich nicht verstanden." : "In der Küche läuft gerade nichts.") });
     return;

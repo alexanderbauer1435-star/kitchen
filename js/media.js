@@ -362,20 +362,72 @@ function ytLoad() {
   });
   return ytApi;
 }
-async function videoPlay(items) {
+/* ---------------- Video-Pause: höchstens 1 Video pro 30 Minuten (Elternregel) ---------------- */
+let videoLimit = store.get("videoLimit", { last: 0 }), videoBypass = false, videoGame = false;
+function videoLimitMin() { return Number(S.videoLimitMin) || 0; }
+function videoLimitApplies() {
+  if (!videoLimitMin() || S.deviceRole === "phone") return false;
+  const who = typeof whoSpeaks === "function" ? whoSpeaks() : null, p = profile();
+  if (who && !who.kid) return false;                        // erkannter Erwachsener
+  if (p && !p.kid && !p.household) return false;            // Erwachsenen-Profil aktiv
+  return true;
+}
+function videoWaitMs() { return Math.max(0, (videoLimit.last || 0) + videoLimitMin() * 60000 - Date.now()); }
+function videoSwapOk() { return videoIsOpen() && Date.now() - (videoLimit.last || 0) < 90000; }   // falsches Lied erwischt → tauschen erlaubt
+function videoMayStart(o) {
+  if ((o && o.force) || videoBypass || !videoLimitApplies() || videoSwapOk()) return true;
+  return videoWaitMs() <= 0;
+}
+function videoCount() { if (videoSwapOk()) return; videoLimit = { last: Date.now() }; store.set("videoLimit", videoLimit); }
+function videoBlocked(items, o) {
+  o = o || {};
+  const v = mediaOpen("vpause", "⏳ Video-Pause");
+  const min = Math.max(1, Math.ceil(videoWaitMs() / 60000));
+  const clock = el("div", "vp-clock", "🕰️"), left = el("div", "vp-left");
+  const tick = () => { const ms = videoWaitMs(); if (!left.isConnected) return clearInterval(t); left.textContent = ms > 0 ? "Nächstes Video in " + Math.floor(ms / 60000) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0") : "Jetzt geht wieder ein Video! 🎉"; };
+  const why = el("p", "vp-why", "Ihr habt gerade schon ein Video geschaut. Damit sich eure Augen ausruhen können, gibt es ein Video pro " + videoLimitMin() + " Minuten. Bis dahin – wie wär's mit etwas anderem?");
+  const ideas = el("div", "vp-ideas");
+  [["📖", "Geschichte", () => setKidMode("story")], ["🖍️", "Ausmalen", galleryOpen], ["❓", "Quiz", () => setKidMode("quiz")]]
+    .concat(adventToday() && adventToday() <= 24 ? [["🎄", "Adventkalender", () => adventOpen()]] : [])
+    .forEach(([i, l, f]) => { const b = el("button", "vp-idea"); b.append(el("span", null, i), el("b", null, l)); b.addEventListener("click", () => { mediaClose(); f(); }); ideas.appendChild(b); });
+  const over = mediaBtn("🔓 Eltern: trotzdem abspielen", async () => {
+    if (!(await parentCheck("Video trotzdem abspielen?"))) return;
+    videoBypass = true; videoPlay(items);
+  });
+  v.body.append(clock, left, why, ideas, over);
+  const t = setInterval(tick, 1000); tick();
+  if (!o.silent) speak("Für ein neues Video ist es noch zu früh. Das nächste gibt es in " + min + (min === 1 ? " Minute" : " Minuten") + ". Magst du inzwischen eine Geschichte hören oder ein Bild ausmalen?", true);
+}
+/* Eltern-Bestätigung: mit PIN, sonst eine Rechenaufgabe für Große */
+async function parentCheck(reason) {
+  if (S.pin) return requirePin(reason);
+  const a = 6 + Math.floor(Math.random() * 4), b = 6 + Math.floor(Math.random() * 4);
+  const inp = el("input", "pin-input"); inp.inputMode = "numeric"; inp.maxLength = 3; inp.autocomplete = "off";
+  const wrap = el("div", "field"); wrap.appendChild(inp);
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") closeDialog(inp.value); });
+  const v = await dialog("🔓 Nur für Eltern", [reason + " Wie viel ist " + a + " × " + b + "?", wrap, el("p", "note", "Tipp: Mit einer Eltern-PIN (⚙️ → Kinder & Sicherheit) fragt KIRA stattdessen die PIN.")],
+    [{ label: "Abbrechen", value: null }, { label: "OK", value: () => inp.value, primary: true }]);
+  return v != null && Number(String(v).trim()) === a * b;
+}
+async function videoPlay(items, o) {
   items = (items || []).filter(x => x && x.vid);
   if (!items.length) return false;
+  if (!videoMayStart(o)) { videoBlocked(items, o); return false; }
+  videoBypass = false; videoCount(); videoGame = !!(o && o.game);
   stopSpeaking();
   if (radioIsOn()) radioStop();
   const v = mediaOpen("video", "🎵 " + songName(items[0]));
   videoQueue = items; videoIdx = 0; videoDuckSet.clear(); videoDucked = false; seriesMark(items[0]);
   const box = el("div", "yt-box"), slot = el("div"); slot.id = "ytSlot"; box.appendChild(slot);
+  const shield = el("div", "yt-shield"); box.appendChild(shield);     // keine Links in die YouTube-App (dort wäre evtl. ein Google-Konto angemeldet)
+  shield.addEventListener("click", () => { activity(); try { if (ytPlayer.getPlayerState() === 1) { ytPlayer.pauseVideo(); videoUserPaused = true; } else { ytPlayer.playVideo(); videoUserPaused = false; } } catch (e) {} });
   const msg = el("div", "yt-msg"); msg.hidden = true;
   v.body.append(box, msg);
   v.tools.append(
     mediaBtn("🎤", () => { unlockAudio(); startListening(); }),
     mediaBtn("🔀 Was anderes", () => videoOther()),
     mediaBtn("🎵 Liste", songsOpen),
+    mediaBtn("⛶", () => { try { (box.requestFullscreen || box.webkitRequestFullscreen).call(box); } catch (e) {} }),
     mediaBtn("⏹ Stopp", mediaClose, "primary"));
   // Aktivierungswort: Picovoice hört weiter (stört die Musik nicht); die Google-Erkennung pausiert am Android-Tablet
   setTimeout(() => { wakeStart(); renderWake(); }, 150);
@@ -383,7 +435,7 @@ async function videoPlay(items) {
   if (!videoIsOpen()) return true;
   ytPlayer = new window.YT.Player("ytSlot", {
     host: "https://www.youtube-nocookie.com", videoId: items[0].vid, width: "100%", height: "100%",
-    playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, fs: 1 },
+    playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, fs: 0, disablekb: 1 },
     events: {
       onReady: e => { if (e.target !== ytPlayer) return; try { e.target.playVideo(); } catch (x) {} },
       onStateChange: e => {
@@ -415,6 +467,10 @@ function videoFail(text, vid) {
 function videoGo(i, auto) {
   if (!videoIsOpen()) return;
   if (i >= videoQueue.length || i < 0) { if (auto) setTimeout(() => { if (videoIsOpen()) mediaClose(); }, 1200); return; }
+  if (!videoGame) {                                          // nächstes Video: Elternregel beachten
+    if (!videoMayStart()) { const rest = videoQueue.slice(i); mediaClose(); videoBlocked(rest, { silent: !!auto }); if (auto) speak("Das war's für jetzt mit Videos. Das nächste gibt es später!", true); return; }
+    videoCount();
+  }
   videoIdx = i;
   const cur = videoQueue[i], m = mediaEl.querySelector(".yt-msg"); if (m) m.hidden = true;
   seriesMark(cur);
@@ -497,6 +553,11 @@ function toolVideo(input, remote) {
       : "Nicht in der Liederliste. Du kannst per Websuche einen passenden YouTube-Link suchen und play mit url aufrufen."
   };
   const att = { type: "video", items: items.map(s => ({ vid: s.vid, title: songName(s) })) };
+  if (!remote && !videoMayStart()) {
+    videoBlocked(att.items, { silent: true });
+    const mins = Math.max(1, Math.ceil(videoWaitMs() / 60000));
+    return { video_pause: true, noch_minuten: mins, hinweis: "Elternregel: höchstens ein Video pro " + videoLimitMin() + " Minuten. Erkläre lieb und kurz, dass das nächste Video in " + mins + " Minuten geht (die Augen brauchen eine Pause), und schlag etwas anderes vor (Geschichte, Ausmalbild, Quiz). Am Bildschirm gibt es einen Knopf, mit dem Mama oder Papa übersteuern können." };
+  }
   if (!remote) videoPlay(att.items);
   return Object.assign({ spielt: att.items.map(x => x.title).slice(0, 5), hinweis: "Läuft schon – nichts mehr dazu sagen." }, remote ? { _att: att } : {});
 }
@@ -555,7 +616,7 @@ function renderSongs() {
     name.addEventListener("change", () => { s.alias = name.value.trim(); songsSave(); });
     const info = el("div", "song-info"); info.append(el("div", "song-title", (s.series ? "📖 " + s.series + " · Teil " + s.part + " – " : "") + (s.title || "(Titel wird geladen …)")), name);
     const xm = el("button", "btn" + (XMAS(s) ? " on" : ""), "🎄"); xm.title = "Weihnachtslied"; xm.addEventListener("click", () => { s.tag = XMAS(s) ? "" : "weihnachten"; songsSave(); });
-    const play = el("button", "btn", "▶"); play.addEventListener("click", () => { closeSettings(); videoPlay([s]); });
+    const play = el("button", "btn", "▶"); play.addEventListener("click", () => { closeSettings(); videoPlay([s], { force: true }); });
     const del = el("button", "btn danger", "🗑"); del.addEventListener("click", () => { songs = songs.filter(x => x !== s); songsSave(); });
     row.append(img, info, xm, play, del);
     box.appendChild(row);
@@ -567,7 +628,7 @@ async function songShareDialog(url) {
   const v = await dialog("🎵 Lied für KIRA speichern", [el("p", "note", "Unter welchem Namen sollen die Kinder es rufen können? (Optional – der YouTube-Titel geht auch.)"), name],
     [{ label: "Nur abspielen", value: "play" }, { label: "🎄 Weihnachtslied", value: () => "xmas" }, { label: "Speichern", value: () => "save", primary: true }]);
   if (v === "save" || v === "xmas") { songAdd(vid, name.value.trim(), v === "xmas" ? "weihnachten" : ""); addSystem((v === "xmas" ? "🎄 Als Weihnachtslied" : "🎵 In der Liederliste") + " gespeichert" + (name.value.trim() ? ": „" + name.value.trim() + "“" : "") + "."); }
-  if (v) videoPlay([songs.find(x => x.vid === vid) || { vid, title: name.value.trim() || "Video" }]);
+  if (v) videoPlay([songs.find(x => x.vid === vid) || { vid, title: name.value.trim() || "Video" }], { force: true });
   return true;
 }
 
