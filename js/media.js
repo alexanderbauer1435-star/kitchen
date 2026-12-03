@@ -275,6 +275,12 @@ if (!store.get("songsV2", false)) {
   });
   store.set("songs", songs); store.set("songsV2", true);
 }
+/* Neue Lieder, die die Familie sich gewünscht hat */
+const SONG_ADD_V3 = [["YVVTZgwYwVo", "Let It Go (Die Eiskönigin)", "Let It Go · Eiskönigin · Elsa · Frozen · Lass jetzt los"]];
+if (!store.get("songsV3", false)) {
+  SONG_ADD_V3.forEach(([vid, title, alias]) => { if (!songs.some(x => x.vid === vid)) songs.push({ id: "s" + vid, vid, title, alias, ts: Date.now() }); });
+  store.set("songs", songs); store.set("songsV3", true);     // jedes Gerät ergänzt das Lied selbst (gleiche ID)
+}
 function songsSave() { store.set("songs", songs); markDirty("songs"); renderSongs(); }
 const XMAS = s => s.tag === "weihnachten";
 /* Teil-Nummer aus „Teil 2“, „den zweiten“, „Wunschknopf 3“ … */
@@ -327,6 +333,9 @@ function songFind(q) {
     const hay = " " + songNorm(s.title + " " + (s.alias || "")) + " ";
     let sc = 0;
     for (const w of qt) { if (hay.includes(w)) sc += w.length; else if (w.length >= 6 && hay.includes(w.slice(0, 5))) sc += 3; }
+    // kurze Wörter („Let it go“): ganze Titel/Namen ohne Leerzeichen vergleichen
+    const sq = songNorm(q).replace(/\s+/g, "");
+    for (const part of String(s.title + "·" + (s.alias || "")).split(/[·(),]/)) { const p = songNorm(part).replace(/\s+/g, ""); if (p.length >= 6 && sq.includes(p)) sc += 10; }
     if (sc > bs) { bs = sc; best = s; }
   }
   return bs >= 4 ? best : null;
@@ -362,17 +371,24 @@ function ytLoad() {
   });
   return ytApi;
 }
-/* ---------------- Video-Pause: höchstens 1 Video pro 30 Minuten (Elternregel) ---------------- */
+/* ---------------- Video-Regel der Eltern: 1 Video pro Tag (oder pro x Minuten) ---------------- */
 let videoLimit = store.get("videoLimit", { last: 0 }), videoBypass = false, videoGame = false;
+function videoRule() { return S.videoRule || "day"; }       // "day" | "min" | "off"
 function videoLimitMin() { return Number(S.videoLimitMin) || 0; }
 function videoLimitApplies() {
-  if (!videoLimitMin() || S.deviceRole === "phone") return false;
+  if (videoRule() === "off" || (videoRule() === "min" && !videoLimitMin()) || S.deviceRole === "phone") return false;
   const who = typeof whoSpeaks === "function" ? whoSpeaks() : null, p = profile();
   if (who && !who.kid) return false;                        // erkannter Erwachsener
   if (p && !p.kid && !p.household) return false;            // Erwachsenen-Profil aktiv
   return true;
 }
-function videoWaitMs() { return Math.max(0, (videoLimit.last || 0) + videoLimitMin() * 60000 - Date.now()); }
+function videoWaitMs() {
+  if (videoRule() === "day") {
+    if (!videoLimit.last || new Date(videoLimit.last).toDateString() !== new Date().toDateString()) return 0;
+    const mid = new Date(); mid.setHours(24, 0, 0, 0); return mid - Date.now();   // morgen wieder
+  }
+  return Math.max(0, (videoLimit.last || 0) + videoLimitMin() * 60000 - Date.now());
+}
 function videoSwapOk() { return videoIsOpen() && Date.now() - (videoLimit.last || 0) < 90000; }   // falsches Lied erwischt → tauschen erlaubt
 function videoMayStart(o) {
   if ((o && o.force) || videoBypass || !videoLimitApplies() || videoSwapOk()) return true;
@@ -381,11 +397,13 @@ function videoMayStart(o) {
 function videoCount() { if (videoSwapOk()) return; videoLimit = { last: Date.now() }; store.set("videoLimit", videoLimit); }
 function videoBlocked(items, o) {
   o = o || {};
-  const v = mediaOpen("vpause", "⏳ Video-Pause");
+  const day = videoRule() === "day";
+  const v = mediaOpen("vpause", day ? "🌙 Video für heute geschaut" : "⏳ Video-Pause");
   const min = Math.max(1, Math.ceil(videoWaitMs() / 60000));
-  const clock = el("div", "vp-clock", "🕰️"), left = el("div", "vp-left");
-  const tick = () => { const ms = videoWaitMs(); if (!left.isConnected) return clearInterval(t); left.textContent = ms > 0 ? "Nächstes Video in " + Math.floor(ms / 60000) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0") : "Jetzt geht wieder ein Video! 🎉"; };
-  const why = el("p", "vp-why", "Ihr habt gerade schon ein Video geschaut. Damit sich eure Augen ausruhen können, gibt es ein Video pro " + videoLimitMin() + " Minuten. Bis dahin – wie wär's mit etwas anderem?");
+  const clock = el("div", "vp-clock", day ? "🌙" : "🕰️"), left = el("div", "vp-left");
+  const tick = () => { const ms = videoWaitMs(); if (!left.isConnected) return clearInterval(t); left.textContent = ms <= 0 ? "Jetzt geht wieder ein Video! 🎉" : day ? "Morgen gibt es wieder ein Video!" : "Nächstes Video in " + Math.floor(ms / 60000) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0"); };
+  const why = el("p", "vp-why", day ? "Heute habt ihr schon ein Video geschaut. Bei uns gibt es ein Video pro Tag – einmal schlafen, dann gibt's das nächste! Bis dahin – wie wär's mit etwas anderem?"
+    : "Ihr habt gerade schon ein Video geschaut. Damit sich eure Augen ausruhen können, gibt es ein Video pro " + videoLimitMin() + " Minuten. Bis dahin – wie wär's mit etwas anderem?");
   const ideas = el("div", "vp-ideas");
   [["📖", "Geschichte", () => setKidMode("story")], ["🖍️", "Ausmalen", galleryOpen], ["❓", "Quiz", () => setKidMode("quiz")]]
     .concat(adventToday() && adventToday() <= 24 ? [["🎄", "Adventkalender", () => adventOpen()]] : [])
@@ -396,7 +414,7 @@ function videoBlocked(items, o) {
   });
   v.body.append(clock, left, why, ideas, over);
   const t = setInterval(tick, 1000); tick();
-  if (!o.silent) speak("Für ein neues Video ist es noch zu früh. Das nächste gibt es in " + min + (min === 1 ? " Minute" : " Minuten") + ". Magst du inzwischen eine Geschichte hören oder ein Bild ausmalen?", true);
+  if (!o.silent) speak((day ? "Heute gab es schon ein Video. Morgen gibt es wieder eines!" : "Für ein neues Video ist es noch zu früh. Das nächste gibt es in " + min + (min === 1 ? " Minute." : " Minuten.")) + " Magst du inzwischen eine Geschichte hören oder ein Bild ausmalen?", true);
 }
 /* Eltern-Bestätigung: mit PIN, sonst eine Rechenaufgabe für Große */
 async function parentCheck(reason) {
@@ -462,13 +480,17 @@ function videoFail(text, vid) {
   const m = mediaEl.querySelector(".yt-msg"); if (!m) return;
   m.hidden = false; m.innerHTML = "";
   m.append(el("p", null, "⚠️ " + text));
-  if (vid) { const a = el("a", "btn primary", "▶ In YouTube öffnen"); a.href = "https://www.youtube.com/watch?v=" + vid; a.target = "_blank"; a.rel = "noopener"; m.appendChild(a); }
+  if (vid) {   // führt in die YouTube-App (evtl. mit Google-Konto) → bei Kindern nur mit Eltern-Bestätigung
+    const a = el("button", "btn primary", "▶ In YouTube öffnen");
+    a.addEventListener("click", async () => { if (videoLimitApplies() && !(await parentCheck("In der YouTube-App öffnen?"))) return; window.open("https://www.youtube.com/watch?v=" + vid, "_blank", "noopener"); });
+    m.appendChild(a);
+  }
 }
 function videoGo(i, auto) {
   if (!videoIsOpen()) return;
   if (i >= videoQueue.length || i < 0) { if (auto) setTimeout(() => { if (videoIsOpen()) mediaClose(); }, 1200); return; }
   if (!videoGame) {                                          // nächstes Video: Elternregel beachten
-    if (!videoMayStart()) { const rest = videoQueue.slice(i); mediaClose(); videoBlocked(rest, { silent: !!auto }); if (auto) speak("Das war's für jetzt mit Videos. Das nächste gibt es später!", true); return; }
+    if (!videoMayStart()) { const rest = videoQueue.slice(i); mediaClose(); videoBlocked(rest, { silent: !!auto }); if (auto) speak(videoRule() === "day" ? "Das war das Video für heute. Morgen gibt es wieder eines!" : "Das war's für jetzt mit Videos. Das nächste gibt es später!", true); return; }
     videoCount();
   }
   videoIdx = i;
@@ -556,6 +578,7 @@ function toolVideo(input, remote) {
   if (!remote && !videoMayStart()) {
     videoBlocked(att.items, { silent: true });
     const mins = Math.max(1, Math.ceil(videoWaitMs() / 60000));
+    if (videoRule() === "day") return { video_pause: true, wieder: "morgen", hinweis: "Elternregel: ein Video pro Tag – heute gab es schon eines. Erkläre lieb und kurz, dass es morgen wieder ein Video gibt, und schlag etwas anderes vor (Geschichte, Ausmalbild, Quiz). Am Bildschirm gibt es einen Knopf, mit dem Mama oder Papa übersteuern können." };
     return { video_pause: true, noch_minuten: mins, hinweis: "Elternregel: höchstens ein Video pro " + videoLimitMin() + " Minuten. Erkläre lieb und kurz, dass das nächste Video in " + mins + " Minuten geht (die Augen brauchen eine Pause), und schlag etwas anderes vor (Geschichte, Ausmalbild, Quiz). Am Bildschirm gibt es einen Knopf, mit dem Mama oder Papa übersteuern können." };
   }
   if (!remote) videoPlay(att.items);
