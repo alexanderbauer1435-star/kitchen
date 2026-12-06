@@ -92,6 +92,10 @@ Für Benachrichtigungen braucht es die Tablet-Zentrale oder einen ntfy-Kanal und
 
 Ganz sicher zusätzlich: Android-Einstellungen → **Tablet-Info → Softwareinformationen** → 7× auf **Buildnummer** tippen → **Entwickleroptionen → „Aktiv lassen“**. Dann bleibt der Bildschirm an, solange das Tablet lädt.
 
+## Stimme bleibt dieselbe (v21)
+
+Früher wurden alle Sätze einer Antwort gleichzeitig bei ElevenLabs angefragt. Je nach Plan erlaubt ElevenLabs aber nur 2–3 gleichzeitige Anfragen – bei langen Antworten und Geschichten kam dann „429 too many concurrent requests“, und einzelne Sätze kamen mit der Tablet-Stimme. Jetzt: höchstens 2 Anfragen gleichzeitig (nach einem 429 nur noch 1), wartende Sätze werden zu größeren Stücken zusammengefasst (weniger Anfragen, natürlicher Klang), kurze Störungen werden bis zu dreimal wiederholt, eine Anfrage darf höchstens 15 s dauern. Ist das Guthaben aufgebraucht (oder der Key ungültig), spricht KIRA 30 Minuten lang gleich mit der Tablet-Stimme statt jeden Satz scheitern zu lassen – nach „Speichern“ in den Einstellungen wird die Cloud-Stimme sofort wieder probiert. Bei „Stopp“ werden noch nicht angefragte Sätze verworfen (spart Guthaben). Die letzten Stimmen-Probleme stehen im Hinweis zum 🔊-Verbrauch oben.
+
 ## Symbole erklären – für Kinder, die noch nicht lesen (v20)
 
 - **Antippen:** KIRA sagt kurz, was es ist („Ausmalen!“, „Rot“ bei den Farben) und tut es. Läuft gerade eine Geschichte oder hört KIRA zu, bleibt sie still.

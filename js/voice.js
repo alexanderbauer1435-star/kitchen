@@ -506,7 +506,57 @@ function cleanForSpeech(t) {
 }
 
 let cloudErrorShown = false;
+/* Stimme bleibt dieselbe: Cloud-Anfragen der Reihe nach (ElevenLabs erlaubt je nach Plan nur 2–3 gleichzeitig –
+   zu viele parallele Sätze → „429 too_many_concurrent_requests“ → Tablet-Stimme mitten im Satz),
+   bei kurzen Störungen nochmal versuchen, bei aufgebrauchtem Guthaben gleich die Tablet-Stimme. */
+const TTS_Q = { max: 2, timeoutMs: 15000, retries: [700, 1600, 3200], mergeTo: 230 };
+let ttsInflight = 0, ttsLimitUntil = 0, cloudDown = null;
+const ttsWaiting = [];
+let ttsLog = store.get("ttsLog", []);
+function ttsLogAdd(msg) { ttsLog = [{ at: Date.now(), msg: String(msg).slice(0, 160) }].concat(ttsLog).slice(0, 8); store.set("ttsLog", ttsLog); micLog("Stimme: " + msg); }
+function ttsMax() { return Date.now() < ttsLimitUntil ? 1 : TTS_Q.max; }
+function ttsPermanent(m) { return /\b(401|402|403|404)\b|quota|credits|limit_reached|payment|invalid.*api|unauthori|missing_permissions|voice_not_found|not available|subscription/i.test(m) && !/concurrent|rate|busy|too_many/i.test(m); }
+async function cloudFetchRetry(text, alive) {
+  let last;
+  for (let i = 0; i <= TTS_Q.retries.length; i++) {
+    if (!alive()) throw new Error("abgebrochen");
+    try { return await cloudFetchCached(text); }
+    catch (e) {
+      last = e; const m = String(e.message || e);
+      if (/concurrent|too_many/i.test(m)) ttsLimitUntil = Date.now() + 10 * 60000;     // Plan erlaubt weniger → eine Anfrage nach der anderen
+      if (ttsPermanent(m)) { cloudDown = { until: Date.now() + 30 * 60000, msg: m }; break; }
+      if (i === TTS_Q.retries.length) break;
+      ttsLogAdd("kurze Störung (" + m + ") – neuer Versuch " + (i + 1));
+      await sleep(TTS_Q.retries[i]);
+    }
+  }
+  throw last;
+}
+/* Warteschlange: höchstens 2 (bzw. 1) Anfragen gleichzeitig; Wartende werden zu einer Anfrage zusammengefasst */
+function ttsPump() {
+  while (ttsWaiting.length && ttsInflight < ttsMax()) {
+    const job = ttsWaiting.shift();
+    if (!job.alive()) { job.drop(); continue; }
+    if (cloudDown && Date.now() < cloudDown.until) { job.rej(new Error(cloudDown.msg)); continue; }   // Guthaben leer o. Ä.: nicht weiter anfragen
+    while (ttsWaiting.length && ttsWaiting[0].sess === job.sess && ttsWaiting[0].alive() && (job.text + " " + ttsWaiting[0].text).length <= TTS_Q.mergeTo) {
+      const n = ttsWaiting.shift(); job.text += " " + n.text; n.merged = true; n.res(null);
+    }
+    ttsInflight++;
+    cloudFetchRetry(job.text, job.alive).then(job.res, job.rej).finally(() => { ttsInflight--; ttsPump(); });
+  }
+}
+function ttsQueue(text, sess, alive) {
+  const job = { text, sess, alive, merged: false };
+  job.p = new Promise((res, rej) => { job.res = res; job.rej = rej; });
+  job.p.catch(() => {});                                    // Fehler wird beim Abspielen behandelt
+  job.drop = () => job.rej(new Error("abgebrochen"));
+  ttsWaiting.push(job); ttsPump();
+  return job;
+}
 function reportCloudError(e) {
+  const m = String((e && e.message) || e);
+  ttsLogAdd("Tablet-Stimme statt Cloud-Stimme: " + m);
+  if (ttsPermanent(m)) cloudDown = { until: Date.now() + 30 * 60000, msg: m };       // nicht bei jedem Satz neu scheitern
   setStatus("Cloud-Stimme nicht verfügbar – nutze Tablet-Stimme.");
   if (cloudErrorShown) return;
   cloudErrorShown = true;
@@ -519,21 +569,27 @@ function speechSession(force) {
   stopSpeaking();
   const my = ++speakToken;
   const on = (S.tts || force) && (("speechSynthesis" in window) || cloudReady());
-  const useCloud = S.ttsProvider !== "device" && cloudReady();
-  let chain = Promise.resolve(), any = false;
+  const useCloud = S.ttsProvider !== "device" && cloudReady() && !(cloudDown && Date.now() < cloudDown.until);
+  const alive = () => my === speakToken;
+  let chain = Promise.resolve(), any = false, cloudFailed = false;
   function begin() { if (!any) { any = true; wakePause(); speaking = true; updateMic(); radioDuck("speak", true); } }
   return {
     push(text) {
       if (!on || my !== speakToken) return;
       const clean = cleanForSpeech(text); if (!clean) return;
       begin();
-      if (useCloud) {
-        const audio = cloudFetchCached(clean).catch(e => ({ err: e }));     // sofort laden, der Reihe nach abspielen
+      if (useCloud && !cloudFailed) {
+        const job = ttsQueue(clean, my, alive);                 // laden (max. 2 gleichzeitig), der Reihe nach abspielen
         chain = chain.then(async () => {
           if (my !== speakToken) return;
-          const a = await audio;
-          if (a && a.err) { reportCloudError(a.err); await deviceSpeak(clean, my); }
-          else await playBlob(a, my);
+          const a = await job.p.catch(e => ({ err: e }));
+          if (job.merged) return;                               // steckt schon im vorigen Stück
+          if (a && a.err) {
+            if (my !== speakToken) return;
+            reportCloudError(a.err);
+            if (ttsPermanent(String(a.err.message || a.err))) cloudFailed = true;
+            await deviceSpeak(job.text, my);
+          } else await playBlob(a, my);
         });
       } else {
         chain = chain.then(() => my === speakToken ? deviceSpeak(clean, my) : null);
@@ -642,6 +698,7 @@ function renderTtsUsage() {
       (d.next_character_count_reset_unix ? ", neu ab " + new Date(d.next_character_count_reset_unix * 1000).toLocaleDateString("de-AT", { day: "numeric", month: "long" }) : "") + ". " + long;
     box.classList.toggle("warn", pct >= 80);
   } else if (S.ttsProvider === "elevenlabs" && elevenSub.err) long = "ElevenLabs-Guthaben nicht abrufbar (" + elevenSub.err + "). " + long;
+  if (ttsLog.length) long += " Letzte Stimmen-Probleme: " + ttsLog.slice(0, 3).map(x => new Date(x.at).toLocaleString("de-AT", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + " " + x.msg).join(" · ");
   $("uTtsVal").textContent = short;
   const st = $("ttsUsage"); if (st) st.textContent = cloud ? long : "";
 }
@@ -668,7 +725,12 @@ async function cloudFetch(text) {
     if ((S.elevenModel || "").trim()) body.model_id = S.elevenModel.trim();
     opts = { method: "POST", headers: { "xi-api-key": (S.elevenKey || "").trim(), "Content-Type": "application/json", "Accept": "audio/mpeg" }, body: JSON.stringify(body) };
   }
-  let r = await fetch(url, opts);
+  const ctl = new AbortController(), tmo = setTimeout(() => ctl.abort(), TTS_Q.timeoutMs);
+  opts.signal = ctl.signal;
+  let r;
+  try { r = await fetch(url, opts); }
+  catch (e) { clearTimeout(tmo); throw new Error(e.name === "AbortError" ? "Zeitüberschreitung beim Sprachdienst" : e.message); }
+  clearTimeout(tmo);
   // Unbekanntes Modell → ohne Modellangabe nochmal (ElevenLabs nimmt dann sein Standardmodell)
   if (!r.ok && S.ttsProvider === "elevenlabs" && (r.status === 400 || r.status === 422)) {
     const t = await r.clone().text().catch(() => "");

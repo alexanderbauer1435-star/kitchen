@@ -93,6 +93,7 @@ $("saveBtn").addEventListener("click", () => {
   if (o.voiceTap && !S.voiceTap) S.voiceTapBroken = false;
   if (o.ntfyServer && !/^https:\/\//.test(o.ntfyServer) && !/^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(o.ntfyServer)) o.ntfyServer = "https://ntfy.sh";
   Object.assign(S, o);
+  cloudDown = null; cloudErrorShown = false;                 // neue Stimmen-Einstellungen → Cloud-Stimme wieder probieren
   if (draftPvKeyword != null) { S.pvKeyword = draftPvKeyword.data; S.pvKeywordName = draftPvKeyword.name; }
   // Stimmproben, die während der Bearbeitung angelernt wurden, nicht verlieren
   draftProfiles.forEach(p => { const live = memberById(p.id); if (live && live.voice && (!p.voice || vidSamples(live).length > vidSamples(p).length)) p.voice = live.voice; });
@@ -197,6 +198,8 @@ $("elPick").addEventListener("click", async () => {
 function ttsErrorHint(m) {
   const t = String(m || "");
   if (/failed to fetch|network/i.test(t)) return "Keine Verbindung zum Sprachdienst (Internet oder Adresse prüfen).";
+  if (/quota|credits|limit_reached/i.test(t)) return t + " – Das ElevenLabs-Guthaben ist für diesen Monat aufgebraucht. Bis zum Monatswechsel spricht KIRA mit der Tablet-Stimme (oder größeren Plan wählen).";
+  if (/concurrent|too_many|system_busy|rate/i.test(t)) return t + " – Der Sprachdienst war kurz überlastet.";
   if (/free|paid|subscription|not available/i.test(t)) return t + " – Diese Stimme ist im Gratis-Plan über die API nicht nutzbar. Nimm eine Standardstimme (Voices → My Voices / Default) oder erstelle eine eigene mit Voice Design.";
   if (/voice.*not.*found|voice_not_found|404/i.test(t)) return t + " – Die Voice-ID stimmt nicht. Bitte erneut kopieren.";
   if (/401|invalid.*api|api.?key|unauthori/i.test(t)) return t + " – Der API-Key ist ungültig oder hat keine Berechtigung für Text to Speech.";
