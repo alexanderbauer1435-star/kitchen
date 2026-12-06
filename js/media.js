@@ -281,6 +281,11 @@ if (!store.get("songsV3", false)) {
   SONG_ADD_V3.forEach(([vid, title, alias]) => { if (!songs.some(x => x.vid === vid)) songs.push({ id: "s" + vid, vid, title, alias, ts: Date.now() }); });
   store.set("songs", songs); store.set("songsV3", true);     // jedes Gerät ergänzt das Lied selbst (gleiche ID)
 }
+const SONG_ADD_V4 = [["EX8LqZ9_8RI", "Eine Muh, eine Mäh", "Muh Mäh · Täterätätä · Eine Muh eine Mäh · Weihnachtsmann", "weihnachten"]];
+if (!store.get("songsV4", false)) {
+  SONG_ADD_V4.forEach(([vid, title, alias, tag]) => { if (!songs.some(x => x.vid === vid)) songs.push({ id: "s" + vid, vid, title, alias, tag, ts: Date.now() }); });
+  store.set("songs", songs); store.set("songsV4", true);
+}
 function songsSave() { store.set("songs", songs); markDirty("songs"); renderSongs(); }
 const XMAS = s => s.tag === "weihnachten";
 /* Teil-Nummer aus „Teil 2“, „den zweiten“, „Wunschknopf 3“ … */
